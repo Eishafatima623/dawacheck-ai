@@ -22,7 +22,7 @@ DawaCheck solves this with a structured multimodal Gemini Vision pipeline paired
 
 ## Key Features
 
-- **Gemini 2.5 Flash Vision OCR & Gatekeeper:** Rejects non-medicine photos cleanly without hallucinating, then extracts brand name, generic salt, manufacturer, batch number, and printed expiry date.
+- **Gemini 3.8 Flash Vision OCR & Gatekeeper:** Rejects non-medicine photos cleanly without hallucinating, then extracts brand name, generic salt, manufacturer, batch number, and printed expiry date.
 - **Bilingual English + Urdu (اردو) Guidance:** Generates plain-language common uses, general dosage references, and safety warnings in both English and natural RTL Urdu script, with a side-by-side comparison toggle.
 - **Expiry & Authenticity Screening:** Classifies expiry against today's date (`safe`, `expiring_soon` within 60 days, `expired`, `unreadable`) and highlights packaging print/stamp cues (`looks_authentic`, `suspicious`, `unverified`) with a confidence meter.
 - **Personal Scan History:** Searchable and filterable verification archive (`/history`) with compressed thumbnail previews, expandable bilingual detail modals, and ownership-verified deletion.
@@ -40,7 +40,7 @@ DawaCheck solves this with a structured multimodal Gemini Vision pipeline paired
 | **Database & ODM** | MongoDB Atlas + Mongoose (serverless cached connection in `lib/db.js`) |
 | **Authentication** | `jose` (HS256 signed JWT in `httpOnly` cookies) + `bcryptjs` (cost 10) |
 | **Validation** | `zod` request & Gemini JSON output validation |
-| **AI Vision Engine** | Google Gemini Vision REST API (`gemini-2.5-flash`) |
+| **AI Vision Engine** | Google Gemini Vision REST API (`gemini-3.8-flash`) |
 
 ### Request Flow
 
@@ -128,7 +128,7 @@ Copy `.env.example` to `.env.local` and supply your credentials:
 | `MONGODB_URI` | Yes | MongoDB Atlas connection URI | `mongodb+srv://user:pass@cluster.mongodb.net/dawacheck` |
 | `JWT_SECRET` | Yes | Secret key (32+ chars) for signing JWT session cookies | `your_32_char_random_secret_key` |
 | `GEMINI_API_KEY` | Yes | Google Gemini API key for Vision strip analysis | `AIza...` |
-| `AI_MODEL` | No | Gemini Vision model ID (defaults to `gemini-2.5-flash`) | `gemini-2.5-flash` |
+| `AI_MODEL` | No | Gemini Vision model ID (defaults to `gemini-3.8-flash`) | `gemini-3.8-flash` |
 
 ### 3. Run Locally or Build
 ```bash
