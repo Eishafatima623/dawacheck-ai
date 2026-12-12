@@ -2,13 +2,17 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
-import { analyzeMedicineImage, GeminiAnalysisError } from "@/lib/gemini";
+import {
+  analyzeMedicineImage,
+  analyzePrescriptionImage,
+  GeminiAnalysisError,
+} from "@/lib/gemini";
 import { scanRequestSchema } from "@/lib/validators";
 import Scan from "@/models/Scan";
 
 export const maxDuration = 60;
 
-const MAX_REQUEST_BYTES = 4_500_000;
+const MAX_REQUEST_BYTES = 8_500_000;
 
 function stripDataUrlPrefix(base64Input) {
   const trimmed = String(base64Input || "").trim();
@@ -32,7 +36,7 @@ export async function POST(request) {
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_REQUEST_BYTES) {
     return NextResponse.json(
-      { error: "Image payload is too large (max 4MB). Please upload a smaller image." },
+      { error: "Image payload is too large. Please upload a smaller image." },
       { status: 400 }
     );
   }
@@ -56,11 +60,26 @@ export async function POST(request) {
     );
   }
 
-  const { imageBase64, mimeType, thumbnailBase64 } = parsed.data;
+  const {
+    scanMode,
+    imageBase64,
+    mimeType,
+    secondaryImageBase64,
+    secondaryMimeType,
+    thumbnailBase64,
+  } = parsed.data;
+
   const cleanImageBase64 = stripDataUrlPrefix(imageBase64);
+  const cleanSecondaryBase64 = secondaryImageBase64
+    ? stripDataUrlPrefix(secondaryImageBase64)
+    : "";
+
+  const hashInput = `${scanMode}:${cleanImageBase64}${
+    cleanSecondaryBase64 ? `:front:${cleanSecondaryBase64}` : ""
+  }`;
   const imageHash = crypto
     .createHash("sha256")
-    .update(cleanImageBase64)
+    .update(hashInput)
     .digest("hex");
 
   try {
@@ -75,18 +94,83 @@ export async function POST(request) {
 
     if (cachedScan) {
       return NextResponse.json(
-        { scan: cachedScan, cached: true },
+        {
+          scan: cachedScan,
+          mode: cachedScan.scanType || scanMode,
+          prescription: cachedScan.prescriptionData || null,
+          cached: true,
+        },
         { status: 200 }
+      );
+    }
+
+    if (scanMode === "prescription") {
+      const prescription = await analyzePrescriptionImage({
+        imageBase64: cleanImageBase64,
+        mimeType,
+      });
+
+      const medNames = prescription.medicines.map((m) => m.name).filter(Boolean);
+      const createdScan = await Scan.create({
+        userId: session.userId,
+        scanType: "prescription",
+        medicineName:
+          medNames.length > 0
+            ? `Prescription (${medNames.slice(0, 2).join(", ")}${
+                medNames.length > 2 ? ` +${medNames.length - 2}` : ""
+              })`
+            : "Doctor's Prescription",
+        genericFormula: prescription.medicines
+          .map((m) => m.genericFormula)
+          .filter(Boolean)
+          .join(", "),
+        manufacturer: prescription.doctorName || "",
+        expiryDate: prescription.prescriptionDate || "Prescription Rx",
+        expiryStatus: "safe",
+        authenticityStatus: "unverified",
+        authenticityNotes:
+          "Handwritten or printed prescription extracted for informational reference. Confirm with a licensed pharmacist.",
+        usesEnglish: prescription.summaryEnglish,
+        usesUrdu: prescription.summaryUrdu,
+        dosageGuidanceEnglish:
+          prescription.medicines
+            .map((m) => `${m.name}: ${m.dosage} — ${m.timingEnglish}`)
+            .join(" | ") ||
+          "Follow your prescribing doctor's instructions carefully.",
+        dosageGuidanceUrdu:
+          prescription.medicines
+            .map((m) => `${m.name}: ${m.dosage} — ${m.timingUrdu}`)
+            .join(" | ") ||
+          "اپنے ڈاکٹر کی ہدایت کے مطابق استعمال کریں۔",
+        warningsEnglish: prescription.warningsEnglish,
+        warningsUrdu: prescription.warningsUrdu,
+        confidenceScore: Math.round(prescription.confidenceScore),
+        imagePreview: thumbnailBase64 || "",
+        prescriptionData: prescription,
+        imageHash,
+      });
+
+      return NextResponse.json(
+        {
+          scan: createdScan.toObject(),
+          mode: "prescription",
+          prescription,
+          cached: false,
+        },
+        { status: 201 }
       );
     }
 
     const analysis = await analyzeMedicineImage({
       imageBase64: cleanImageBase64,
       mimeType,
+      secondaryImageBase64: cleanSecondaryBase64 || null,
+      secondaryMimeType: secondaryMimeType || null,
     });
 
     const createdScan = await Scan.create({
       userId: session.userId,
+      scanType: "strip",
       medicineName: analysis.medicineName,
       genericFormula: analysis.genericFormula,
       manufacturer: analysis.manufacturer,
@@ -107,7 +191,11 @@ export async function POST(request) {
     });
 
     return NextResponse.json(
-      { scan: createdScan.toObject(), cached: false },
+      {
+        scan: createdScan.toObject(),
+        mode: "strip",
+        cached: false,
+      },
       { status: 201 }
     );
   } catch (error) {
@@ -120,7 +208,11 @@ export async function POST(request) {
 
     console.error("Scan route error:", error);
     return NextResponse.json(
-      { error: error?.message || "Unable to complete medicine scan right now. Please try again." },
+      {
+        error:
+          error?.message ||
+          "Unable to complete medicine scan right now. Please try again.",
+      },
       { status: 500 }
     );
   }

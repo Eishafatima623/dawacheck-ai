@@ -22,12 +22,13 @@ DawaCheck solves this with a structured multimodal Gemini Vision pipeline paired
 
 ## Key Features
 
-- **Gemini 3.8 Flash Vision OCR & Gatekeeper:** Rejects non-medicine photos cleanly without hallucinating, then extracts brand name, generic salt, manufacturer, batch number, and printed expiry date.
-- **Bilingual English + Urdu (اردو) Guidance:** Generates plain-language common uses, general dosage references, and safety warnings in both English and natural RTL Urdu script, with a side-by-side comparison toggle.
-- **Expiry & Authenticity Screening:** Classifies expiry against today's date (`safe`, `expiring_soon` within 60 days, `expired`, `unreadable`) and highlights packaging print/stamp cues (`looks_authentic`, `suspicious`, `unverified`) with a confidence meter.
-- **Personal Scan History:** Searchable and filterable verification archive (`/history`) with compressed thumbnail previews, expandable bilingual detail modals, and ownership-verified deletion.
-- **Family Medicine Cabinet:** Full CRUD workspace (`/cabinet`) to save scanned strips or add medicines manually, organize by family member (`Self`, `Parents`, `Children`, `Other`), sort by expiry urgency, edit schedules/notes, and monitor expiry alerts.
-- **Secure Auth & User Settings:** Registration, login, logout, and profile/language/password management (`/settings`) using Zod validation, `bcryptjs` (cost factor 10), and signed `httpOnly` JWT session cookies (`jose`).
+- **Gemini 3.8 Flash Vision OCR & Dual-Side Strip Verification:** Rejects non-medicine photos cleanly without hallucinating, supports optional front/blister + back/label dual-side cross-checking, and extracts brand name, generic salt, manufacturer, batch number, and printed expiry date.
+- **Doctor's Prescription Reader (`نسخہ / Prescription`):** Extracts prescribed medicines, generic salts, dosages, duration, and bilingual English/Urdu timing schedules from handwritten or printed Rx photos.
+- **Bilingual English + Urdu (اردو) Guidance & Voice Read-Aloud:** Generates plain-language common uses, general dosage references, and safety warnings in English and natural RTL Urdu script, with a side-by-side comparison toggle and zero-quota browser `speechSynthesis` playback (`Listen (English)` / `اردو میں سنیں`).
+- **Family Cabinet Drug Interaction & Duplicate Salt Checker:** Detects overlapping active ingredients/salts locally (zero quota) and runs optional AI drug-to-drug interaction screening via `/api/cabinet/interactions` with bilingual warnings.
+- **Expiry, Low-Stock Alerts & Printable Doctor Summary:** Classifies expiry (`safe`, `expiring_soon`, `expired`, `unreadable`), flags low stock (`<= 2` strips) on `/dashboard` and `/cabinet`, and generates a one-click printable/PDF Doctor Visit Summary (`/cabinet/print`).
+- **Personal Scan History & SHA-256 Caching:** Searchable verification archive (`/history`) with compressed thumbnail previews, multi-key Gemini failover, and SHA-256 duplicate-scan caching.
+- **Family Medicine Cabinet & Secure Auth:** Full CRUD workspace (`/cabinet`) organized by family member (`Self`, `Parents`, `Children`, `Other`), plus registration, login, logout, and settings (`/settings`) using Zod, `bcryptjs` (cost 10), and signed `httpOnly` JWT cookies (`jose`).
 
 ---
 
@@ -53,7 +54,7 @@ Next.js Route Handlers (/app/api/*)
    ├── /api/scan        ──► Gemini Vision REST API ──► Zod validation ──► Scan collection
    ├── /api/scans/*     ──► Search / Filter / Delete user-owned Scan records
    ├── /api/dashboard   ──► Aggregated user metrics & latest 5 scans
-   ├── /api/cabinet/*   ──► Family Medicine Cabinet CRUD (CabinetItem collection)
+   ├── /api/cabinet/*   ──► Family Medicine Cabinet CRUD & drug interaction checker
    └── /api/settings    ──► Profile, preferredLanguage (en/ur), & password update
 ```
 
@@ -69,12 +70,14 @@ dawacheck-ai/
 │   │   └── register/page.jsx      # Registration UI
 │   ├── api/
 │   │   ├── auth/                  # register, login, logout route handlers
-│   │   ├── cabinet/               # GET, POST, PATCH [id], DELETE [id]
+│   │   ├── cabinet/               # GET, POST, PATCH [id], DELETE [id], interactions
 │   │   ├── dashboard/             # Live user metrics & recent scans
 │   │   ├── scan/                  # Gemini Vision analyzer + persistence
 │   │   ├── scans/                 # History search/filter & DELETE [id]
 │   │   └── settings/              # Profile, language, & password API
-│   ├── cabinet/page.jsx           # Family Medicine Cabinet UI
+│   ├── cabinet/
+│   │   ├── page.jsx               # Family Medicine Cabinet UI
+│   │   └── print/page.jsx         # Printable Doctor Visit Summary view
 │   ├── dashboard/page.jsx         # Live Dashboard UI
 │   ├── history/page.jsx           # Scan History UI
 │   ├── scan/page.jsx              # AI Medicine Strip Scanner UI

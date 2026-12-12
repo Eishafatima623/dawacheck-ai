@@ -5,17 +5,28 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  FileText,
   Loader2,
+  Pill,
+  Plus,
   RotateCcw,
   ScanLine,
   UploadCloud,
+  X,
 } from "lucide-react";
+import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import ScanResultCard from "@/components/ScanResultCard";
 
-const LOADING_STEPS = [
+const STRIP_LOADING_STEPS = [
   "Reading packaging text...",
   "Checking expiry & batch...",
   "Generating English & Urdu guidance...",
+];
+
+const RX_LOADING_STEPS = [
+  "Reading prescription handwriting...",
+  "Decoding dosages & timings...",
+  "Translating schedule into English & Urdu...",
 ];
 
 function resizeToJpegDataUrl(img, maxWidth, quality) {
@@ -74,14 +85,22 @@ function compressMedicineImage(file) {
 export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const secondaryFileInputRef = useRef(null);
+  const secondaryCameraInputRef = useRef(null);
 
+  const [scanMode, setScanMode] = useState("strip"); // "strip" | "prescription"
   const [dragActive, setDragActive] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
+
   const [previewData, setPreviewData] = useState(null);
+  const [secondaryData, setSecondaryData] = useState(null);
   const [error, setError] = useState("");
-  const [scanResult, setScanResult] = useState(null);
+  const [scanResponse, setScanResponse] = useState(null);
+
+  const loadingSteps =
+    scanMode === "prescription" ? RX_LOADING_STEPS : STRIP_LOADING_STEPS;
 
   useEffect(() => {
     if (!analyzing) {
@@ -89,13 +108,13 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     }
     const timer = setInterval(() => {
       setStepIndex((prev) =>
-        prev < LOADING_STEPS.length - 1 ? prev + 1 : prev
+        prev < loadingSteps.length - 1 ? prev + 1 : prev
       );
     }, 1800);
     return () => clearInterval(timer);
-  }, [analyzing]);
+  }, [analyzing, loadingSteps.length]);
 
-  async function processFile(file) {
+  async function processFile(file, isSecondary = false) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("Please select an image file (JPEG, PNG, or WebP).");
@@ -103,18 +122,34 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     }
 
     setError("");
-    setScanResult(null);
+    setScanResponse(null);
     setCompressing(true);
 
     try {
       const compressed = await compressMedicineImage(file);
-      setPreviewData(compressed);
+      if (isSecondary) {
+        setSecondaryData(compressed);
+      } else {
+        setPreviewData(compressed);
+      }
     } catch (err) {
       setError(err?.message || "Failed to prepare image for scanning.");
-      setPreviewData(null);
+      if (isSecondary) {
+        setSecondaryData(null);
+      } else {
+        setPreviewData(null);
+      }
     } finally {
       setCompressing(false);
     }
+  }
+
+  function handleModeChange(nextMode) {
+    if (analyzing || nextMode === scanMode) return;
+    setScanMode(nextMode);
+    setSecondaryData(null);
+    setScanResponse(null);
+    setError("");
   }
 
   async function handleAnalyze() {
@@ -129,8 +164,17 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          scanMode,
           imageBase64: previewData.imageBase64,
           mimeType: previewData.mimeType,
+          secondaryImageBase64:
+            scanMode === "strip" && secondaryData
+              ? secondaryData.imageBase64
+              : null,
+          secondaryMimeType:
+            scanMode === "strip" && secondaryData
+              ? secondaryData.mimeType
+              : null,
           thumbnailBase64: previewData.thumbnailBase64,
         }),
       });
@@ -142,7 +186,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         return;
       }
 
-      setScanResult(data.scan);
+      setScanResponse(data);
     } catch {
       setError("Network error while contacting DawaCheck AI. Please try again.");
     } finally {
@@ -152,15 +196,61 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
   function handleReset() {
     setPreviewData(null);
-    setScanResult(null);
+    setSecondaryData(null);
+    setScanResponse(null);
     setError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (cameraInputRef.current) cameraInputRef.current.value = "";
+    if (secondaryFileInputRef.current) secondaryFileInputRef.current.value = "";
+    if (secondaryCameraInputRef.current) secondaryCameraInputRef.current.value = "";
   }
+
+  const isPrescriptionResult =
+    scanResponse?.mode === "prescription" ||
+    scanResponse?.scan?.scanType === "prescription";
 
   return (
     <div className="space-y-6">
-      {!scanResult && (
+      {/* Mode Switcher */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-2 gap-2 sm:inline-flex">
+          <button
+            type="button"
+            disabled={analyzing}
+            onClick={() => handleModeChange("strip")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              scanMode === "strip"
+                ? "bg-teal-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <Pill className="h-4 w-4" />
+            <span>Medicine Strip</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={analyzing}
+            onClick={() => handleModeChange("prescription")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              scanMode === "prescription"
+                ? "bg-teal-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <FileText className="h-4 w-4" />
+            <span>Doctor&apos;s Prescription (نسخہ)</span>
+          </button>
+        </div>
+
+        <p className="px-2 text-xs text-slate-500">
+          {scanMode === "strip"
+            ? "Supports dual-side verification (printed label + front blister)"
+            : "Extracts prescribed medicines & bilingual English/Urdu timing"}
+        </p>
+      </div>
+
+      {!scanResponse && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
           <div
             onDragOver={(e) => {
@@ -175,7 +265,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
               e.preventDefault();
               setDragActive(false);
               const droppedFile = e.dataTransfer?.files?.[0];
-              if (droppedFile) processFile(droppedFile);
+              if (droppedFile) processFile(droppedFile, false);
             }}
             className={`rounded-2xl border-2 border-dashed p-6 text-center transition-colors sm:p-10 ${
               dragActive
@@ -184,14 +274,88 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
             }`}
           >
             {previewData ? (
-              <div className="mx-auto max-w-md space-y-4">
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xs">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewData.previewUrl}
-                    alt="Selected medicine strip preview"
-                    className="mx-auto max-h-72 w-auto rounded-lg object-contain"
-                  />
+              <div className="mx-auto max-w-2xl space-y-5">
+                <div
+                  className={`grid gap-4 ${
+                    scanMode === "strip" ? "sm:grid-cols-2" : "grid-cols-1 max-w-md mx-auto"
+                  }`}
+                >
+                  {/* Primary Photo Card */}
+                  <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+                    <p className="mb-2 text-xs font-semibold text-slate-700">
+                      {scanMode === "strip"
+                        ? "Printed Label / Back Side (Primary)"
+                        : "Prescription Photo"}
+                    </p>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={previewData.previewUrl}
+                      alt="Primary upload preview"
+                      className="mx-auto max-h-60 w-auto rounded-lg object-contain"
+                    />
+                  </div>
+
+                  {/* Optional Front / Tablet Side Slot (Strip mode only) */}
+                  {scanMode === "strip" && (
+                    <div className="flex flex-col justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3">
+                      {secondaryData ? (
+                        <div className="relative">
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-teal-800">
+                              Front / Tablet Side (Attached)
+                            </span>
+                            <button
+                              type="button"
+                              disabled={analyzing}
+                              onClick={() => setSecondaryData(null)}
+                              aria-label="Remove front side photo"
+                              className="rounded-md p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={secondaryData.previewUrl}
+                            alt="Front tablet side preview"
+                            className="mx-auto max-h-60 w-auto rounded-lg object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="py-6 text-center">
+                          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                            <Plus className="h-5 w-5" />
+                          </div>
+                          <p className="mt-2.5 text-xs font-bold text-slate-800">
+                            Add Front / Tablet Side (Optional)
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            Cross-checks tablet blister &amp; packaging authenticity
+                          </p>
+                          <div className="mt-3 flex flex-wrap justify-center gap-2">
+                            <button
+                              type="button"
+                              disabled={analyzing || compressing}
+                              onClick={() => secondaryFileInputRef.current?.click()}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              <UploadCloud className="h-3.5 w-3.5" />
+                              <span>Upload Front</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={analyzing || compressing}
+                              onClick={() => secondaryCameraInputRef.current?.click()}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              <Camera className="h-3.5 w-3.5" />
+                              <span>Camera</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
@@ -204,12 +368,20 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                     {analyzing ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Analyzing Strip...</span>
+                        <span>
+                          {scanMode === "prescription"
+                            ? "Reading Prescription..."
+                            : "Analyzing Strip..."}
+                        </span>
                       </>
                     ) : (
                       <>
                         <ScanLine className="h-4 w-4" />
-                        <span>Verify with Gemini Vision</span>
+                        <span>
+                          {scanMode === "prescription"
+                            ? "Read Prescription with AI"
+                            : "Verify with Gemini Vision"}
+                        </span>
                       </>
                     )}
                   </button>
@@ -230,18 +402,22 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
                   {compressing ? (
                     <Loader2 className="h-7 w-7 animate-spin" />
+                  ) : scanMode === "prescription" ? (
+                    <FileText className="h-7 w-7" />
                   ) : (
                     <UploadCloud className="h-7 w-7" />
                   )}
                 </div>
 
                 <h2 className="mt-4 text-lg font-bold text-slate-900">
-                  Drop a medicine strip photo here
+                  {scanMode === "prescription"
+                    ? "Upload a doctor's prescription (نسخہ)"
+                    : "Drop a medicine strip photo here"}
                 </h2>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Photograph the printed medicine name, salt, batch code, and
-                  expiry date clearly. Images are compressed automatically before
-                  upload.
+                  {scanMode === "prescription"
+                    ? "Take a bright, flat photo of the handwritten or printed Rx slip. DawaCheck extracts medicines, timings, and Urdu instructions."
+                    : "Photograph the printed medicine name, salt, batch code, and expiry date clearly. You can add the front tablet side next."}
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -265,34 +441,50 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                     <span>Take Photo</span>
                   </button>
                 </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => processFile(e.target.files?.[0])}
-                  className="hidden"
-                />
-                <input
-                  ref={cameraInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => processFile(e.target.files?.[0])}
-                  className="hidden"
-                />
               </div>
             )}
+
+            {/* Hidden File Inputs */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => processFile(e.target.files?.[0], false)}
+              className="hidden"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => processFile(e.target.files?.[0], false)}
+              className="hidden"
+            />
+            <input
+              ref={secondaryFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => processFile(e.target.files?.[0], true)}
+              className="hidden"
+            />
+            <input
+              ref={secondaryCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => processFile(e.target.files?.[0], true)}
+              className="hidden"
+            />
           </div>
 
           {analyzing && (
             <div className="mt-5 rounded-xl border border-teal-200 bg-teal-50/70 p-4">
               <div className="flex items-center gap-2.5 text-sm font-semibold text-teal-900">
                 <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
-                <span>{LOADING_STEPS[stepIndex]}</span>
+                <span>{loadingSteps[stepIndex]}</span>
               </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {LOADING_STEPS.map((label, idx) => {
+                {loadingSteps.map((label, idx) => {
                   const done = idx < stepIndex;
                   const current = idx === stepIndex;
                   return (
@@ -333,12 +525,18 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         </div>
       )}
 
-      {scanResult && (
+      {scanResponse && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
-              <span>Verification saved to your Scan History</span>
+              <span>
+                {scanResponse.cached
+                  ? "Loaded instantly from your SHA-256 Scan Cache"
+                  : isPrescriptionResult
+                    ? "Prescription extracted and saved to History"
+                    : "Verification saved to your Scan History"}
+              </span>
             </p>
             <button
               type="button"
@@ -346,14 +544,29 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
             >
               <RotateCcw className="h-4 w-4" />
-              <span>Scan Another Medicine</span>
+              <span>
+                {isPrescriptionResult
+                  ? "Scan Another Prescription"
+                  : "Scan Another Medicine"}
+              </span>
             </button>
           </div>
 
-          <ScanResultCard
-            scan={scanResult}
-            initialLanguage={preferredLanguage}
-          />
+          {isPrescriptionResult ? (
+            <PrescriptionResultCard
+              prescription={
+                scanResponse.prescription || scanResponse.scan?.prescriptionData
+              }
+              imagePreview={scanResponse.scan?.imagePreview || ""}
+              sourceScanId={scanResponse.scan?._id}
+              initialLanguage={preferredLanguage}
+            />
+          ) : (
+            <ScanResultCard
+              scan={scanResponse.scan}
+              initialLanguage={preferredLanguage}
+            />
+          )}
         </div>
       )}
     </div>

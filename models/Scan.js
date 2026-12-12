@@ -86,6 +86,15 @@ const scanSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    scanType: {
+      type: String,
+      enum: ["strip", "prescription"],
+      default: "strip",
+    },
+    prescriptionData: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     imageHash: {
       type: String,
       default: "",

@@ -62,9 +62,12 @@ Existing general-purpose AI chatbots lack structured medical-packaging verificat
 - Personal Scan History (`/history`) and Family Health Cabinet CRUD (`/cabinet`).
 
 ### Should Have
-- Expiry countdown badges (Valid, Expiring Within 60 Days, Expired) on the Dashboard and Cabinet.
-- Language preference (`en` / `ur`) stored in user settings (`/settings`) for accessible summaries.
-- Search and filter controls in Scan History and Family Cabinet.
+- Dual-Side Strip Verification (printed label + optional front blister/tablet photo) and Doctor's Prescription Reader (`نسخہ / Prescription`) extracting bilingual schedules.
+- Family Cabinet Drug-to-Drug Interaction & Duplicate Salt Checker (instant local duplicate-salt warnings + AI interaction screening).
+- Bilingual Voice Read-Aloud (`Listen (English)` / `اردو میں سنیں`) using browser `window.speechSynthesis`.
+- Automatic Expiry (Expired / Expiring Within 30 Days) & Low-Stock Alerts on `/dashboard` and `/cabinet`.
+- One-Click Printable Doctor Visit Summary (`/cabinet/print`) respecting active family member filters.
+- Language preference (`en` / `ur`) stored in user settings (`/settings`) and search/filter controls in Scan History and Family Cabinet.
 
 ### Could Have
 - Family member profile labels inside the cabinet (e.g., Parents, Kids, First Aid Kit).
