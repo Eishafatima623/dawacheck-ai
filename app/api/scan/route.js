@@ -1,0 +1,85 @@
+import { NextResponse } from "next/server";
+import { getServerSession } from "@/lib/auth";
+import { connectDB } from "@/lib/db";
+import { analyzeMedicineImage, GeminiAnalysisError } from "@/lib/gemini";
+import { scanRequestSchema } from "@/lib/validators";
+import Scan from "@/models/Scan";
+
+const MAX_REQUEST_BYTES = 4_500_000;
+
+export async function POST(request) {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > MAX_REQUEST_BYTES) {
+    return NextResponse.json(
+      { error: "Image payload is too large (max 4MB). Please upload a smaller image." },
+      { status: 400 }
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const parsed = scanRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    return NextResponse.json(
+      {
+        error: firstIssue?.message || "Invalid scan upload payload.",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+
+  const { imageBase64, mimeType, thumbnailBase64 } = parsed.data;
+
+  try {
+    const analysis = await analyzeMedicineImage({ imageBase64, mimeType });
+
+    await connectDB();
+
+    const createdScan = await Scan.create({
+      userId: session.userId,
+      medicineName: analysis.medicineName,
+      genericFormula: analysis.genericFormula,
+      manufacturer: analysis.manufacturer,
+      batchNumber: analysis.batchNumber,
+      expiryDate: analysis.expiryDate,
+      expiryStatus: analysis.expiryStatus,
+      authenticityStatus: analysis.authenticityStatus,
+      authenticityNotes: analysis.authenticityNotes,
+      usesEnglish: analysis.usesEnglish,
+      usesUrdu: analysis.usesUrdu,
+      dosageGuidanceEnglish: analysis.dosageGuidanceEnglish,
+      dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
+      warningsEnglish: analysis.warningsEnglish,
+      warningsUrdu: analysis.warningsUrdu,
+      confidenceScore: Math.round(analysis.confidenceScore),
+      imagePreview: thumbnailBase64 || "",
+    });
+
+    return NextResponse.json({ scan: createdScan.toObject() }, { status: 201 });
+  } catch (error) {
+    if (error instanceof GeminiAnalysisError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
+
+    console.error("Scan route error:", error);
+    return NextResponse.json(
+      { error: "Unable to complete medicine scan right now. Please try again." },
+      { status: 500 }
+    );
+  }
+}
