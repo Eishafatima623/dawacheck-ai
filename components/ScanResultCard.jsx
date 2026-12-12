@@ -316,8 +316,8 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
             >
               <option value="Self">Self</option>
               <option value="Parents">Parents</option>
-              <option value="Kids">Kids</option>
-              <option value="First Aid">First Aid</option>
+              <option value="Children">Children</option>
+              <option value="Other">Other</option>
             </select>
             {cabinetError && (
               <span className="text-xs font-medium text-red-600">

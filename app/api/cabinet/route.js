@@ -5,18 +5,82 @@ import { connectDB } from "@/lib/db";
 import { cabinetItemCreateSchema } from "@/lib/validators";
 import CabinetItem from "@/models/CabinetItem";
 
-export async function GET() {
+const EXPIRY_URGENCY_RANK = {
+  expired: 0,
+  expiring_soon: 1,
+  unreadable: 2,
+  safe: 3,
+};
+
+const ALLOWED_EXPIRY_STATUSES = new Set([
+  "safe",
+  "expiring_soon",
+  "expired",
+  "unreadable",
+]);
+
+function sortByUrgencyAndDate(items) {
+  return [...items].sort((a, b) => {
+    const rankA = EXPIRY_URGENCY_RANK[a.expiryStatus] ?? 2;
+    const rankB = EXPIRY_URGENCY_RANK[b.expiryStatus] ?? 2;
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+export async function GET(request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const familyMember = (searchParams.get("familyMember") || "").trim();
+  const expiryStatus = (searchParams.get("expiryStatus") || "").trim();
+
   try {
     await connectDB();
-    const items = await CabinetItem.find({ userId: session.userId })
+
+    const allItems = await CabinetItem.find({ userId: session.userId })
       .sort({ createdAt: -1 })
       .lean();
-    return NextResponse.json({ items }, { status: 200 });
+
+    const summary = {
+      total: allItems.length,
+      safeCount: allItems.filter((item) => item.expiryStatus === "safe").length,
+      attentionCount: allItems.filter(
+        (item) =>
+          item.expiryStatus === "expired" ||
+          item.expiryStatus === "expiring_soon"
+      ).length,
+    };
+
+    const filtered = allItems.filter((item) => {
+      if (
+        familyMember &&
+        familyMember.toLowerCase() !== "all" &&
+        (item.familyMember || "Self").toLowerCase() !==
+          familyMember.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        expiryStatus &&
+        expiryStatus !== "all" &&
+        ALLOWED_EXPIRY_STATUSES.has(expiryStatus) &&
+        item.expiryStatus !== expiryStatus
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    return NextResponse.json(
+      { items: sortByUrgencyAndDate(filtered), summary },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("GET /api/cabinet error:", error);
     return NextResponse.json(
