@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
@@ -57,14 +58,32 @@ export async function POST(request) {
 
   const { imageBase64, mimeType, thumbnailBase64 } = parsed.data;
   const cleanImageBase64 = stripDataUrlPrefix(imageBase64);
+  const imageHash = crypto
+    .createHash("sha256")
+    .update(cleanImageBase64)
+    .digest("hex");
 
   try {
+    await connectDB();
+
+    const cachedScan = await Scan.findOne({
+      userId: session.userId,
+      imageHash,
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    if (cachedScan) {
+      return NextResponse.json(
+        { scan: cachedScan, cached: true },
+        { status: 200 }
+      );
+    }
+
     const analysis = await analyzeMedicineImage({
       imageBase64: cleanImageBase64,
       mimeType,
     });
-
-    await connectDB();
 
     const createdScan = await Scan.create({
       userId: session.userId,
@@ -84,9 +103,13 @@ export async function POST(request) {
       warningsUrdu: analysis.warningsUrdu,
       confidenceScore: Math.round(analysis.confidenceScore),
       imagePreview: thumbnailBase64 || "",
+      imageHash,
     });
 
-    return NextResponse.json({ scan: createdScan.toObject() }, { status: 201 });
+    return NextResponse.json(
+      { scan: createdScan.toObject(), cached: false },
+      { status: 201 }
+    );
   } catch (error) {
     if (error instanceof GeminiAnalysisError) {
       return NextResponse.json(

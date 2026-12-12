@@ -86,6 +86,11 @@ const scanSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    imageHash: {
+      type: String,
+      default: "",
+      index: true,
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -98,6 +103,7 @@ const scanSchema = new mongoose.Schema(
 );
 
 scanSchema.index({ userId: 1, createdAt: -1 });
+scanSchema.index({ userId: 1, imageHash: 1 });
 
 const Scan = mongoose.models.Scan || mongoose.model("Scan", scanSchema);
 
