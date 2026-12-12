@@ -5,7 +5,22 @@ import { analyzeMedicineImage, GeminiAnalysisError } from "@/lib/gemini";
 import { scanRequestSchema } from "@/lib/validators";
 import Scan from "@/models/Scan";
 
+export const maxDuration = 60;
+
 const MAX_REQUEST_BYTES = 4_500_000;
+
+function stripDataUrlPrefix(base64Input) {
+  const trimmed = String(base64Input || "").trim();
+  const match = trimmed.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,([\s\S]+)$/i);
+  if (match) {
+    return match[1].trim();
+  }
+  const commaIdx = trimmed.indexOf(",");
+  if (trimmed.startsWith("data:") && commaIdx !== -1) {
+    return trimmed.slice(commaIdx + 1).trim();
+  }
+  return trimmed;
+}
 
 export async function POST(request) {
   const session = await getServerSession();
@@ -41,9 +56,13 @@ export async function POST(request) {
   }
 
   const { imageBase64, mimeType, thumbnailBase64 } = parsed.data;
+  const cleanImageBase64 = stripDataUrlPrefix(imageBase64);
 
   try {
-    const analysis = await analyzeMedicineImage({ imageBase64, mimeType });
+    const analysis = await analyzeMedicineImage({
+      imageBase64: cleanImageBase64,
+      mimeType,
+    });
 
     await connectDB();
 
@@ -78,7 +97,7 @@ export async function POST(request) {
 
     console.error("Scan route error:", error);
     return NextResponse.json(
-      { error: "Unable to complete medicine scan right now. Please try again." },
+      { error: error?.message || "Unable to complete medicine scan right now. Please try again." },
       { status: 500 }
     );
   }
