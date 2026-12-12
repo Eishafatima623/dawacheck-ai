@@ -14,6 +14,7 @@ import {
   ScanLine,
   X,
 } from "lucide-react";
+import CabinetAlertsBanner from "@/components/CabinetAlertsBanner";
 import ScanResultCard from "@/components/ScanResultCard";
 import {
   formatScanDate,
@@ -115,6 +116,8 @@ export default function DashboardWorkspace({ user }) {
           <span>{error}</span>
         </div>
       )}
+
+      <CabinetAlertsBanner alerts={metrics?.cabinetAlerts} showCabinetLink />
 
       {/* Live Metrics */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

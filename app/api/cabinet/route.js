@@ -1,6 +1,10 @@
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth";
+import {
+  analyzeCabinetAlerts,
+  getCabinetItemFlags,
+} from "@/lib/cabinetAlerts";
 import { connectDB } from "@/lib/db";
 import { cabinetItemCreateSchema } from "@/lib/validators";
 import CabinetItem from "@/models/CabinetItem";
@@ -21,8 +25,10 @@ const ALLOWED_EXPIRY_STATUSES = new Set([
 
 function sortByUrgencyAndDate(items) {
   return [...items].sort((a, b) => {
-    const rankA = EXPIRY_URGENCY_RANK[a.expiryStatus] ?? 2;
-    const rankB = EXPIRY_URGENCY_RANK[b.expiryStatus] ?? 2;
+    const statusA = getCabinetItemFlags(a).effectiveExpiryStatus;
+    const statusB = getCabinetItemFlags(b).effectiveExpiryStatus;
+    const rankA = EXPIRY_URGENCY_RANK[statusA] ?? 2;
+    const rankB = EXPIRY_URGENCY_RANK[statusB] ?? 2;
     if (rankA !== rankB) {
       return rankA - rankB;
     }
@@ -47,14 +53,18 @@ export async function GET(request) {
       .sort({ createdAt: -1 })
       .lean();
 
+    const alerts = analyzeCabinetAlerts(allItems);
+
     const summary = {
       total: allItems.length,
-      safeCount: allItems.filter((item) => item.expiryStatus === "safe").length,
-      attentionCount: allItems.filter(
-        (item) =>
-          item.expiryStatus === "expired" ||
-          item.expiryStatus === "expiring_soon"
+      safeCount: allItems.filter(
+        (item) => getCabinetItemFlags(item).effectiveExpiryStatus === "safe"
       ).length,
+      attentionCount: alerts.expiredCount + alerts.expiringSoonCount,
+      expiredCount: alerts.expiredCount,
+      expiringSoonCount: alerts.expiringSoonCount,
+      lowStockCount: alerts.lowStockCount,
+      totalAlertItems: alerts.totalAlertItems,
     };
 
     const filtered = allItems.filter((item) => {
@@ -70,7 +80,7 @@ export async function GET(request) {
         expiryStatus &&
         expiryStatus !== "all" &&
         ALLOWED_EXPIRY_STATUSES.has(expiryStatus) &&
-        item.expiryStatus !== expiryStatus
+        getCabinetItemFlags(item).effectiveExpiryStatus !== expiryStatus
       ) {
         return false;
       }
@@ -131,6 +141,7 @@ export async function POST(request) {
       expiryDate: data.expiryDate,
       expiryStatus: data.expiryStatus,
       dosageSchedule: data.dosageSchedule,
+      quantity: data.quantity ?? null,
       familyMember: data.familyMember || "Self",
       notes: data.notes,
       sourceScanId,

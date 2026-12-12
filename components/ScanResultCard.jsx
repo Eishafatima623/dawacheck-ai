@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import DisclaimerBanner from "@/components/DisclaimerBanner";
+import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import {
   formatScanDate,
   getAuthenticityBadge,
@@ -119,8 +120,8 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
             </div>
           </div>
 
-          {/* Language Switcher */}
-          <div className="flex flex-col items-start gap-2 sm:items-end">
+          {/* Language Switcher & Voice Read-Aloud */}
+          <div className="flex flex-col items-start gap-2.5 sm:items-end">
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
               <Languages className="mx-2 h-3.5 w-3.5 text-slate-500" />
               {[
@@ -142,6 +143,7 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                 </button>
               ))}
             </div>
+            <SpeakGuidanceButton scan={scan} />
           </div>
         </div>
 

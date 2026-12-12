@@ -33,6 +33,11 @@ const cabinetItemSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    quantity: {
+      type: Number,
+      min: 0,
+      default: null,
+    },
     familyMember: {
       type: String,
       default: "Self",
