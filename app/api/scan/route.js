@@ -134,6 +134,9 @@ export async function POST(request) {
         dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
         warningsEnglish: analysis.warningsEnglish,
         warningsUrdu: analysis.warningsUrdu,
+        dailySchedule: analysis.dailySchedule || null,
+        sideEffectsEnglish: analysis.sideEffectsEnglish || [],
+        sideEffectsUrdu: analysis.sideEffectsUrdu || [],
         confidenceScore: Math.round(analysis.confidenceScore),
         imagePreview: "",
         imageHash,
@@ -143,9 +146,6 @@ export async function POST(request) {
         {
           scan: {
             ...createdScan.toObject(),
-            dailySchedule: analysis.dailySchedule || null,
-            sideEffectsEnglish: analysis.sideEffectsEnglish || [],
-            sideEffectsUrdu: analysis.sideEffectsUrdu || [],
             packPricePkr: analysis.packPricePkr || "",
           },
           mode: "strip",
@@ -182,6 +182,9 @@ export async function POST(request) {
       dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
       warningsEnglish: analysis.warningsEnglish,
       warningsUrdu: analysis.warningsUrdu,
+      dailySchedule: analysis.dailySchedule || null,
+      sideEffectsEnglish: analysis.sideEffectsEnglish || [],
+      sideEffectsUrdu: analysis.sideEffectsUrdu || [],
       confidenceScore: Math.round(analysis.confidenceScore),
       imagePreview: thumbnailBase64 || "",
       imageHash,
@@ -191,9 +194,6 @@ export async function POST(request) {
       {
         scan: {
           ...createdScan.toObject(),
-          dailySchedule: analysis.dailySchedule || null,
-          sideEffectsEnglish: analysis.sideEffectsEnglish || [],
-          sideEffectsUrdu: analysis.sideEffectsUrdu || [],
           packPricePkr: analysis.packPricePkr || "",
         },
         mode: "strip",

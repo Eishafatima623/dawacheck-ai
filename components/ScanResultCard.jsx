@@ -19,9 +19,12 @@ import {
   Sun,
   SunMedium,
 } from "lucide-react";
-import DisclaimerBanner from "@/components/DisclaimerBanner";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
-import { matchPakistaniMedicineFallback } from "@/lib/medicineFallback";
+import {
+  deriveDynamicDailySchedule,
+  matchPakistaniMedicineFallback,
+  normalizeDailySchedule,
+} from "@/lib/medicineFallback";
 import { addQuickMedicineReminder } from "@/lib/preferences";
 import {
   formatScanDate,
@@ -40,38 +43,30 @@ function deriveClinicalExtras(scan) {
     `${scan?.medicineName || ""} ${scan?.genericFormula || ""}`
   );
 
-  const schedule = scan?.dailySchedule ||
-    catalogHit?.dailySchedule || {
-    morning: {
-      dose: "Per Rx",
-      noteEn: "Follow prescribed morning timing",
-      noteUr: "صبح ڈاکٹر کی ہدایت کے مطابق",
-    },
-    afternoon: {
-      dose: "As advised",
-      noteEn: "Check spacing before next dose",
-      noteUr: "خوراک کے وقفے کا خیال رکھیں",
-    },
-    night: {
-      dose: "Per Rx",
-      noteEn: "Verify with food/meal instructions",
-      noteUr: "رات کھانے کی ترتیب چیک کریں",
-    },
-  };
+  const schedule =
+    normalizeDailySchedule(scan?.dailySchedule, {
+      dosageText: scan?.dosageGuidanceEnglish,
+    }) ||
+    catalogHit?.dailySchedule ||
+    deriveDynamicDailySchedule(
+      scan?.medicineName,
+      scan?.genericFormula,
+      scan?.dosageGuidanceEnglish
+    );
 
   const sideEffectsEn =
     Array.isArray(scan?.sideEffectsEnglish) && scan.sideEffectsEnglish.length > 0
       ? scan.sideEffectsEnglish
       : catalogHit?.sideEffectsEnglish || [
-        "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
-      ];
+          "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
+        ];
 
   const sideEffectsUr =
     Array.isArray(scan?.sideEffectsUrdu) && scan.sideEffectsUrdu.length > 0
       ? scan.sideEffectsUrdu
       : catalogHit?.sideEffectsUrdu || [
-        "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
-      ];
+          "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
+        ];
 
   return { schedule, sideEffectsEn, sideEffectsUr };
 }
@@ -351,12 +346,30 @@ export default function ScanResultCard({
   }
 
   function handleSetReminder() {
+    const preferredSlot = schedule?.morning?.take
+      ? "morning"
+      : schedule?.night?.take
+        ? "night"
+        : schedule?.afternoon?.take
+          ? "afternoon"
+          : "morning";
+    const defaultTimeBySlot = {
+      morning: "08:00",
+      afternoon: "14:00",
+      night: "21:00",
+    };
+    const isBeforeMeal = /before|empty stomach/i.test(schedule?.foodRuleEn || "");
+    const preferredDose =
+      schedule?.[preferredSlot]?.dose && schedule[preferredSlot].dose !== "—"
+        ? schedule[preferredSlot].dose
+        : "1 Tablet";
+
     const res = addQuickMedicineReminder({
       medicineName: activeScan.medicineName,
-      dosage: schedule?.morning?.dose || "1 Tablet",
-      timeSlot: "morning",
-      mealTiming: "after_meal",
-      customTime: "08:00",
+      dosage: preferredDose,
+      timeSlot: preferredSlot,
+      mealTiming: isBeforeMeal ? "before_meal" : "after_meal",
+      customTime: defaultTimeBySlot[preferredSlot],
     });
     if (res?.duplicate) {
       setReminderStatus("exists");
@@ -436,29 +449,31 @@ export default function ScanResultCard({
       ? expiryBadge.label
       : "Check Physical Strip EXP";
 
-  const traySlots = [
-    {
-      key: "morning",
-      titleEn: "Morning",
-      titleUr: "صبح",
-      icon: Sun,
-      data: schedule.morning,
-    },
-    {
-      key: "afternoon",
-      titleEn: "Afternoon",
-      titleUr: "دوپہر",
-      icon: SunMedium,
-      data: schedule.afternoon,
-    },
-    {
-      key: "night",
-      titleEn: "Night",
-      titleUr: "رات",
-      icon: Moon,
-      data: schedule.night,
-    },
-  ];
+  const traySlots = schedule
+    ? [
+        {
+          key: "morning",
+          titleEn: "Morning",
+          titleUr: "صبح",
+          icon: Sun,
+          data: schedule.morning,
+        },
+        {
+          key: "afternoon",
+          titleEn: "Afternoon",
+          titleUr: "دوپہر",
+          icon: SunMedium,
+          data: schedule.afternoon,
+        },
+        {
+          key: "night",
+          titleEn: "Night",
+          titleUr: "رات",
+          icon: Moon,
+          data: schedule.night,
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-4">
@@ -678,7 +693,7 @@ export default function ScanResultCard({
         </div>
       </section>
 
-      {/* 4B. Daily Pill Compartment Schedule Card (3-Column Recessed Tray Wells) */}
+      {/* 4B. Dynamic Daily Pill Compartment Schedule Card */}
       <section
         dir={showUrdu ? "rtl" : undefined}
         className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]"
@@ -686,42 +701,79 @@ export default function ScanResultCard({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
-              {showUrdu ? "روزانہ خوراک کا شیڈول" : "Daily Pill Compartment Schedule"}
+              {showUrdu ? "دوا کے مطابق خوراک کا شیڈول" : "Dynamic Medicine Dosing Schedule"}
             </p>
             <h3 className="font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
-              {showUrdu ? "صبح، دوپہر اور رات کی ترتیب" : "Morning • Afternoon • Night Reference"}
+              {showUrdu ? "فعال اوقات اور کھانے کی ترتیب" : "Active Timing & Meal Rule"}
             </h3>
           </div>
-          <span className="rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-semibold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200">
-            {showUrdu ? "ڈاکٹر کی ہدایت مطابق عمل کریں" : "Informational Regimen"}
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {schedule?.pattern && (
+              <span className="rounded-full bg-[#0B4B3E] px-3 py-1 font-mono text-xs font-bold text-white dark:bg-[#10B981] dark:text-[#071A16]">
+                {showUrdu ? schedule.patternLabelUr : schedule.patternLabelEn}
+              </span>
+            )}
+            {schedule?.foodRuleEn && (
+              <span className="rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-semibold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200">
+                {showUrdu ? schedule.foodRuleUr : schedule.foodRuleEn}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          {traySlots.map(({ key, titleEn, titleUr, icon: SlotIcon, data }) => (
-            <div
-              key={key}
-              className="pill-tray-well rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] p-4 dark:border-[#163830] dark:bg-[#09201B]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#0B4B3E] shadow-xs dark:bg-[#0D2620] dark:text-[#10B981]">
-                    <SlotIcon className="h-4 w-4" />
+        {schedule ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {traySlots.map(({ key, titleEn, titleUr, icon: SlotIcon, data }) => {
+              const isActiveSlot = Boolean(data?.take);
+              return (
+                <div
+                  key={key}
+                  className={`rounded-2xl border p-4 transition-all ${
+                    isActiveSlot
+                      ? "pill-tray-well border-[#10B981]/60 bg-[#EAF5F2]/75 ring-1 ring-[#10B981]/30 dark:border-[#10B981]/50 dark:bg-[#0F332B]"
+                      : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-50 dark:border-[#163830] dark:bg-[#071A16]/60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`flex h-8 w-8 items-center justify-center rounded-full shadow-xs ${
+                          isActiveSlot
+                            ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
+                            : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
+                        }`}
+                      >
+                        <SlotIcon className="h-4 w-4" />
+                      </div>
+                      <span className="text-sm font-bold text-[#0F2922] dark:text-white">
+                        {titleEn} • {titleUr}
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                        isActiveSlot
+                          ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                          : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      {isActiveSlot ? data?.dose || "1 Dose" : showUrdu ? "نہیں" : "Skip"}
+                    </span>
                   </div>
-                  <span className="text-sm font-bold text-[#0F2922] dark:text-white">
-                    {titleEn} • {titleUr}
-                  </span>
+                  <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
+                    {showUrdu ? data?.noteUr : data?.noteEn}
+                  </p>
                 </div>
-                <span className="rounded-full bg-[#0B4B3E] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-[#10B981] dark:text-[#071A16]">
-                  {data?.dose || "Per Rx"}
-                </span>
-              </div>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
-                {showUrdu ? data?.noteUr : data?.noteEn}
-              </p>
-            </div>
-          ))}
-        </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-[#E2E8F0] bg-[#F9F8F5] p-4 text-xs text-[#475E57] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-200/75">
+            {showUrdu
+              ? "اس دوا کا مخصوص یومیہ شیڈول درج کرنے کے لیے اوپر دوا کا نام تصدیق کریں یا ڈاکٹر/فارماسسٹ سے خوراک معلوم کریں۔"
+              : "Confirm the exact medicine name above or ask a licensed doctor/pharmacist to establish your active dosing times."}
+          </div>
+        )}
 
         <p className="mt-3 rounded-xl border border-[#E2E8F0] bg-[#F9F8F5] px-3.5 py-2.5 text-xs leading-relaxed text-[#475E57] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100/85">
           <strong className="text-[#0F2922] dark:text-white">
@@ -901,8 +953,6 @@ export default function ScanResultCard({
           )}
         </button>
       </div>
-
-      <DisclaimerBanner />
     </div>
   );
 }

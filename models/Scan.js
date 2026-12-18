@@ -95,6 +95,18 @@ const scanSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    dailySchedule: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    sideEffectsEnglish: {
+      type: [String],
+      default: [],
+    },
+    sideEffectsUrdu: {
+      type: [String],
+      default: [],
+    },
     imageHash: {
       type: String,
       default: "",

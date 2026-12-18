@@ -14,7 +14,6 @@ import {
   Sparkles,
   Stethoscope,
 } from "lucide-react";
-import DisclaimerBanner from "@/components/DisclaimerBanner";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import { useDawaLanguage } from "@/lib/preferences";
 
@@ -290,8 +289,6 @@ export default function SymptomChecker({ activeLanguage = null }) {
               </p>
             </section>
           </div>
-
-          <DisclaimerBanner />
         </div>
       )}
     </div>
