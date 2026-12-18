@@ -286,32 +286,32 @@ export default function MedicineReminder({
 
       {/* Top Bento Summary & Controls */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+        <div className="card-apothecary rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
             {isUrdu ? "فعال یاددہانیاں" : "Active Schedules"}
           </p>
-          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-white">
+          <p className="mt-1.5 font-mono text-2xl font-extrabold text-[#0B4B3E] dark:text-white">
             {activeCount} / {reminders.length}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-[#475E57] dark:text-emerald-200/75">
             {isUrdu
               ? `آج مکمل خوراکیں: ${takenCount}`
               : `${takenCount} marked taken today`}
           </p>
         </div>
 
-        <div className="md:col-span-2 flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center">
+        <div className="card-apothecary md:col-span-2 flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF5F2] text-[#0B4B3E] dark:bg-[#0F332B] dark:text-[#10B981]">
               <AlarmClock className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h2 className="font-editorial text-sm font-bold text-[#0F2922] dark:text-white">
                 {isUrdu
                   ? "براؤزر الرٹس اور آڈیو گھنٹی"
                   : "Browser Notifications & Audio Chime"}
               </h2>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-0.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-200/75">
                 {isUrdu
                   ? "جب خوراک کا مقررہ وقت آئے تو ایپ اور براؤزر الرٹ حاصل کریں۔"
                   : "Receive an in-app banner, optional Web Audio chime, and browser popup at dose time."}
@@ -384,10 +384,10 @@ export default function MedicineReminder({
       {/* Create Reminder Form */}
       <form
         onSubmit={handleCreateReminder}
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+        className="card-apothecary rounded-2xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]"
       >
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+          <h3 className="font-editorial text-base font-bold text-[#0F2922] dark:text-white">
             {isUrdu ? "نئی دوا کی یاددہانی شامل کریں" : "Add Medicine Reminder"}
           </h3>
           <span className="text-xs font-mono text-slate-500 dark:text-slate-400">

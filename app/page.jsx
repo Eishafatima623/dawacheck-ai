@@ -59,19 +59,19 @@ const FEATURES = [
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen flex flex-col bg-[#F9F8F5] dark:bg-[#071A16]">
       <Navbar />
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-teal-50/35 to-slate-50 dark:border-slate-800 dark:from-slate-900 dark:via-teal-950/25 dark:to-slate-950">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
+        <section className="relative overflow-hidden border-b border-[#E2E8F0] bg-gradient-to-b from-white via-[#EAF5F2]/50 to-[#F9F8F5] dark:border-[#163830] dark:from-[#0D2620] dark:via-[#0B4B3E]/25 dark:to-[#071A16]">
+          <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
             <div className="lg:col-span-7">
               <DisclaimerBanner compact className="mb-5" />
 
-              <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+              <h1 className="font-editorial text-4xl font-bold tracking-tight text-[#0F2922] dark:text-white sm:text-5xl">
                 Verify any medicine strip in{" "}
-                <span className="text-teal-600 dark:text-teal-400">10 seconds</span> with AI.
+                <span className="text-[#0B4B3E] dark:text-[#10B981]">10 seconds</span> with AI.
               </h1>
 
               <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600 dark:text-slate-300">

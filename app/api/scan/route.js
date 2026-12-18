@@ -143,11 +143,17 @@ export async function POST(request) {
 
       return NextResponse.json(
         {
-          scan: createdScan.toObject(),
+          scan: {
+            ...createdScan.toObject(),
+            dailySchedule: analysis.dailySchedule || null,
+            sideEffectsEnglish: analysis.sideEffectsEnglish || [],
+            sideEffectsUrdu: analysis.sideEffectsUrdu || [],
+            packPricePkr: analysis.packPricePkr || "",
+          },
           mode: "strip",
           cached: false,
         },
-        { status: 201 }
+        { status: 200 }
       );
     }
 
@@ -206,7 +212,7 @@ export async function POST(request) {
           prescription,
           cached: false,
         },
-        { status: 201 }
+        { status: 200 }
       );
     }
 
@@ -244,11 +250,17 @@ export async function POST(request) {
 
     return NextResponse.json(
       {
-        scan: createdScan.toObject(),
+        scan: {
+          ...createdScan.toObject(),
+          dailySchedule: analysis.dailySchedule || null,
+          sideEffectsEnglish: analysis.sideEffectsEnglish || [],
+          sideEffectsUrdu: analysis.sideEffectsUrdu || [],
+          packPricePkr: analysis.packPricePkr || "",
+        },
         mode: "strip",
         cached: false,
       },
-      { status: 201 }
+      { status: 200 }
     );
   } catch (error) {
     if (error instanceof GeminiAnalysisError) {

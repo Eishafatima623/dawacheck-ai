@@ -85,13 +85,13 @@ export default function GenericFinder({ activeLanguage = null }) {
 
   return (
     <div dir={isUrdu ? "rtl" : undefined} className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+      <div className="card-apothecary rounded-2xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+        <h2 className="font-editorial text-xl font-bold text-[#0F2922] dark:text-white">
           {isUrdu
             ? "پاکستانی متبادل اور جینرک دوا تلاش کریں"
             : "Pakistani Generic Medicine & Brand Equivalence Finder"}
         </h2>
-        <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        <p className="mt-0.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-200/75">
           {isUrdu
             ? "کسی بھی معروف پاکستانی برانڈ یا فعال سالٹ کا نام لکھیں اور مستند متبادل برانڈز اور اندازاً قیمت (PKR) دیکھیں۔"
             : "Search by Pakistani brand or active generic salt to compare DRAP-equivalent alternatives, pack price ranges in PKR, and bioequivalence notes."}

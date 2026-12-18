@@ -1,20 +1,39 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import {
+  Fraunces,
+  Noto_Naskh_Arabic,
+  Plus_Jakarta_Sans,
+  Spline_Sans_Mono,
+} from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const fraunces = Fraunces({
+  weight: ["600", "700"],
   subsets: ["latin"],
+  variable: "--font-editorial",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const plusJakartaSans = Plus_Jakarta_Sans({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
+  variable: "--font-body",
+});
+
+const splineSansMono = Spline_Sans_Mono({
+  weight: ["500", "600"],
+  subsets: ["latin"],
+  variable: "--font-mono",
+});
+
+const notoNaskhArabic = Noto_Naskh_Arabic({
+  weight: ["400", "600", "700"],
+  subsets: ["arabic"],
+  variable: "--font-urdu",
 });
 
 export const metadata = {
-  title: "DawaCheck — AI Medicine Strip Verification & Family Health Cabinet",
+  title: "DawaCheck — AI Clinical Pharmacy Guard & Family Cabinet",
   description:
-    "Verify medicine strips, check expiry dates, inspect packaging cues, screen drug interactions, compare Pakistani generics, and manage family medicine reminders.",
+    "Verify medicine strips & prescriptions, inspect packaging cues, screen multi-drug interactions, compare Pakistani generics, and schedule reminders in English & Urdu.",
 };
 
 export default function RootLayout({ children }) {
@@ -22,9 +41,9 @@ export default function RootLayout({ children }) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${plusJakartaSans.variable} ${splineSansMono.variable} ${notoNaskhArabic.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-teal-100 selection:text-teal-900 dark:bg-slate-950 dark:text-slate-100 dark:selection:bg-teal-900 dark:selection:text-teal-100">
+      <body className="min-h-full flex flex-col bg-[#F9F8F5] text-[#0F2922] font-sans selection:bg-[#EAF5F2] selection:text-[#0B4B3E] dark:bg-[#071A16] dark:text-emerald-50 dark:selection:bg-[#0B4B3E] dark:selection:text-emerald-100">
         {children}
       </body>
     </html>

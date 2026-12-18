@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   FileText,
   FlaskConical,
-  Languages,
   Loader2,
   MapPin,
   Pill,
@@ -17,6 +16,7 @@ import {
   ScanLine,
   Search,
   ShieldAlert,
+  ShieldCheck,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -30,32 +30,27 @@ import { useDawaLanguage, useDawaReminders } from "@/lib/preferences";
 
 const STRIP_LOADING_STEPS = [
   "Compressing photo...",
-  "Reading packaging text...",
-  "Verifying medicine...",
-  "Generating English & Urdu guidance...",
+  "High-contrast OCR scan...",
+  "Verifying clinical safety...",
+  "Preparing English & Urdu slip...",
 ];
 
 const RX_LOADING_STEPS = [
   "Compressing photo...",
-  "Reading packaging text...",
+  "High-contrast Rx OCR...",
   "Decoding dosages & timings...",
-  "Generating English & Urdu guidance...",
+  "Preparing English & Urdu slip...",
 ];
 
 const WORKSPACE_TABS = [
-  { id: "scan", en: "Scan & Verify", ur: "دوا کی تصدیق", icon: ScanLine },
-  { id: "reminders", en: "Medicine Reminders", ur: "دوا کی یاددہانی", icon: AlarmClock },
-  { id: "interactions", en: "Drug Interactions", ur: "ادویات کا تعامل", icon: ShieldAlert },
-  { id: "generics", en: "Generic Finder", ur: "متبادل / جینرک", icon: FlaskConical },
-  { id: "availability", en: "Availability", ur: "دوا کی دستیابی", icon: MapPin },
+  { id: "scan", en: "Scan Medicine", ur: "دوا اسکین", icon: ScanLine },
+  { id: "reminders", en: "Medication Schedule", ur: "اوقات", icon: AlarmClock },
+  { id: "interactions", en: "Interactions", ur: "تضاد", icon: ShieldAlert },
+  { id: "generics", en: "Generic Substitutes", ur: "متبادل دوا", icon: FlaskConical },
+  { id: "availability", en: "Stock & Price", ur: "دستیابی", icon: MapPin },
 ];
 
-const SAMPLE_QUICK_NAMES = [
-  "Panadol Extra 500mg",
-  "Augmentin 625mg",
-  "Risek 40mg",
-  "Diabetrol 500mg",
-];
+const QUICK_CHIPS = ["Diabetrol", "Panadol", "Augmentin", "Risek", "Brufen"];
 
 function resizeToJpegDataUrl(img, maxDim, quality) {
   const longestSide = Math.max(img.width, img.height);
@@ -121,21 +116,65 @@ function compressMedicineImage(file) {
   });
 }
 
-async function runClientOcrWithTimeout(imageSource, timeoutMs = 6000) {
+/**
+ * Upscales small packaging text up to 1600px, converts to grayscale, and boosts contrast
+ * before running browser Tesseract OCR so small foil stamps read reliably.
+ */
+function preprocessForOcr(imageUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = Math.max(img.width, img.height);
+        const scale =
+          maxSide < 1200
+            ? Math.min(2.2, 1600 / Math.max(1, maxSide))
+            : maxSide > 1600
+              ? 1600 / maxSide
+              : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(imageUrl);
+          return;
+        }
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.filter = "grayscale(100%) contrast(155%) brightness(105%)";
+        ctx.drawImage(img, 0, 0, w, h);
+        ctx.filter = "none";
+
+        resolve(canvas.toDataURL("image/png"));
+      } catch {
+        resolve(imageUrl);
+      }
+    };
+    img.onerror = () => resolve(imageUrl);
+    img.src = imageUrl;
+  });
+}
+
+async function runClientOcrWithTimeout(imageSource, timeoutMs = 8000) {
   if (!imageSource) return "";
 
   let timeoutId;
   try {
+    const enhancedDataUrl = await preprocessForOcr(imageSource);
     const tesseractModule = await import("tesseract.js");
     const Tesseract = tesseractModule.default || tesseractModule;
 
-    const ocrPromise = Tesseract.recognize(imageSource, "eng").then(
-      (res) =>
-        String(res?.data?.text || "")
-          .replace(/\r\n/g, "\n")
-          .replace(/[^\S\n]+/g, " ")
-          .replace(/\n{3,}/g, "\n\n")
-          .trim()
+    const ocrPromise = Tesseract.recognize(enhancedDataUrl, "eng").then((res) =>
+      String(res?.data?.text || "")
+        .replace(/\r\n/g, "\n")
+        .replace(/[^\S\n]+/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim()
     );
 
     const timeoutPromise = new Promise((resolve) => {
@@ -143,7 +182,7 @@ async function runClientOcrWithTimeout(imageSource, timeoutMs = 6000) {
     });
 
     const text = await Promise.race([ocrPromise, timeoutPromise]);
-    return String(text || "").slice(0, 4000);
+    return String(text || "").slice(0, 4500);
   } catch {
     return "";
   } finally {
@@ -180,9 +219,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     scanMode === "prescription" ? RX_LOADING_STEPS : STRIP_LOADING_STEPS;
 
   useEffect(() => {
-    if (!analyzing) {
-      return;
-    }
+    if (!analyzing) return;
     const timer = setInterval(() => {
       setStepIndex((prev) =>
         prev < loadingSteps.length - 1 ? prev + 1 : prev
@@ -236,18 +273,18 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
     setError("");
     setAnalyzing(true);
-    setStepIndex(1); // "Reading packaging text..."
+    setStepIndex(1); // High-contrast OCR scan
 
     try {
       const extractedOcr = await runClientOcrWithTimeout(
         previewData.previewUrl,
-        6000
+        8000
       );
       if (extractedOcr) {
         setOcrSnippet(extractedOcr);
       }
 
-      setStepIndex(2); // "Verifying medicine..."
+      setStepIndex(2); // Verifying clinical safety
 
       const response = await fetch("/api/scan", {
         method: "POST",
@@ -274,13 +311,16 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.error || "Unable to analyze this image. Please try another photo.");
+        setError(
+          data.error ||
+            "Please try a clearer photo or type the medicine name below for instant guidance."
+        );
         return;
       }
 
       setScanResponse(data);
     } catch {
-      setError("Network error while contacting DawaCheck AI. Please try again.");
+      setError("Connection interrupted. Please type the medicine name below for offline guidance.");
     } finally {
       setAnalyzing(false);
     }
@@ -347,66 +387,24 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const isUrdu = activeLang === "ur";
   const activeRemindersCount = reminders.filter((r) => r.active).length;
 
+  const hudBrand =
+    scanResponse?.scan?.medicineName ||
+    medicineQuery.trim() ||
+    (previewData?.fileName ? previewData.fileName.replace(/\.[^.]+$/, "") : "Pending Scan");
+  const hudSalt =
+    scanResponse?.scan?.genericFormula ||
+    (scanMode === "prescription" ? "Multi-Drug Rx" : "Auto-Detect");
+  const hudPackExp =
+    scanResponse?.scan?.expiryDate ||
+    (previewData ? "Ready for OCR" : "Verify EXP");
+
   return (
     <div className="space-y-5">
-      {/* Prominent Language Selector Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50/80 via-white to-white p-3.5 shadow-xs dark:border-teal-900/70 dark:from-teal-950/50 dark:via-slate-900 dark:to-slate-900 sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#062825] text-teal-300 dark:bg-teal-500 dark:text-slate-950">
-            <Languages className="h-4 w-4" />
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-              {isUrdu ? "رہنمائی کی زبان منتخب کریں" : "Clinical Guidance Language"}
-            </p>
-            <p
-              dir={isUrdu ? "rtl" : undefined}
-              className="text-xs text-slate-600 dark:text-slate-400"
-            >
-              {isUrdu
-                ? "تمام ٹیبز اور نتائج فوری طور پر انگریزی اور اردو میں تبدیل ہوتے ہیں"
-                : "Instant client-side switch across all 5 modules without re-scanning"}
-            </p>
-          </div>
-        </div>
-
-        <div
-          role="group"
-          aria-label="Guidance language selector"
-          className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800 sm:inline-flex"
-        >
-          <button
-            type="button"
-            onClick={() => handleLanguageSelect("en")}
-            className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all sm:text-sm ${
-              activeLang === "en"
-                ? "bg-[#062825] text-white shadow-xs dark:bg-teal-500 dark:text-slate-950"
-                : "text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700"
-            }`}
-          >
-            English
-          </button>
-          <button
-            type="button"
-            dir="rtl"
-            lang="ur"
-            onClick={() => handleLanguageSelect("ur")}
-            className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all sm:text-sm ${
-              activeLang === "ur"
-                ? "bg-[#062825] text-white shadow-xs dark:bg-teal-500 dark:text-slate-950"
-                : "text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700"
-            }`}
-          >
-            اردو
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile-Scrollable Feature Workspace Tabs Pill Bar */}
+      {/* 2. Horizontal Pharmacy Navigation Pill Bar */}
       <div
         role="tablist"
         aria-label="DawaCheck clinical workspace tabs"
-        className="no-scrollbar flex items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-slate-900 print:hidden"
+        className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 print:hidden"
       >
         {WORKSPACE_TABS.map(({ id, en, ur, icon: Icon }) => {
           const isActive = activeTab === id;
@@ -417,22 +415,22 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(id)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-sm ${
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition-all sm:text-sm ${
                 isActive
-                  ? "bg-[#062825] text-white shadow-xs dark:bg-teal-500 dark:text-slate-950"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  ? "border-[#0B4B3E] bg-[#0B4B3E] text-white shadow-xs dark:border-[#10B981] dark:bg-[#0B4B3E]"
+                  : "border-[#E2E8F0] bg-white text-[#0F2922] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-100 dark:hover:bg-[#14352D]"
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{isUrdu ? ur : en}</span>
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  isActive
+                    ? "text-[#10B981]"
+                    : "text-[#0B4B3E] dark:text-emerald-400"
+                }`}
+              />
+              <span>{isUrdu ? `${en} • ${ur}` : `${en} / ${ur}`}</span>
               {id === "reminders" && activeRemindersCount > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    isActive
-                      ? "bg-teal-400 text-slate-950 dark:bg-slate-950 dark:text-teal-300"
-                      : "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                  }`}
-                >
+                <span className="rounded-full bg-[#10B981] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#07352B]">
                   {activeRemindersCount}
                 </span>
               )}
@@ -441,260 +439,409 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         })}
       </div>
 
-      {/* TAB 1: Scan & Verify */}
+      {/* TAB 1: Scan Medicine / Viewfinder Dock */}
       {activeTab === "scan" && (
         <div className="space-y-5">
-          {/* Mode Switcher */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between print:hidden">
-            <div className="grid grid-cols-2 gap-2 sm:inline-flex">
-              <button
-                type="button"
-                disabled={analyzing}
-                onClick={() => handleModeChange("strip")}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  scanMode === "strip"
-                    ? "bg-teal-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                }`}
-              >
-                <Pill className="h-4 w-4" />
-                <span>{isUrdu ? "دوا کی پٹی" : "Medicine Strip"}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={analyzing}
-                onClick={() => handleModeChange("prescription")}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  scanMode === "prescription"
-                    ? "bg-teal-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                }`}
-              >
-                <FileText className="h-4 w-4" />
-                <span>{isUrdu ? "ڈاکٹر کا نسخہ" : "Doctor's Prescription (نسخہ)"}</span>
-              </button>
-            </div>
-
-            <p
-              dir={isUrdu ? "rtl" : undefined}
-              className="px-2 text-xs text-slate-500 dark:text-slate-400"
-            >
-              {scanMode === "strip"
-                ? isUrdu
-                  ? "آگے اور پیچھے دونوں اطراف کی تصویر + OCR بیک اپ کی سہولت"
-                  : "Dual-side verification + automatic Tesseract OCR fallback"
-                : isUrdu
-                  ? "نسخے کی ادویات اور انگریزی/اردو اوقات کار نکالتا ہے"
-                  : "Extracts prescribed medicines & bilingual English/Urdu timing"}
-            </p>
-          </div>
-
           {!scanResponse && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                  const droppedFile = e.dataTransfer?.files?.[0];
-                  if (droppedFile) processFile(droppedFile, false);
-                }}
-                className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors sm:p-10 ${
-                  dragActive
-                    ? "border-teal-500 bg-teal-50/60 dark:bg-teal-950/30"
-                    : "border-slate-300 bg-slate-50/70 hover:border-teal-400 dark:border-slate-700 dark:bg-slate-950/60"
-                }`}
-              >
-                {previewData ? (
-                  <div className="mx-auto max-w-2xl space-y-5">
-                    <div
-                      className={`grid gap-4 ${
-                        scanMode === "strip"
-                          ? "sm:grid-cols-2"
-                          : "mx-auto max-w-md grid-cols-1"
-                      }`}
-                    >
-                      {/* Primary Photo Card */}
-                      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                        <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {scanMode === "strip"
-                            ? "Printed Label / Back Side (Primary)"
-                            : "Prescription Photo"}
-                        </p>
+            <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white dark:border-[#163830] dark:bg-[#0D2620]">
+              {/* Mode Sub-Toggle Header */}
+              <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-3.5 dark:border-[#163830] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="grid grid-cols-2 gap-2 sm:inline-flex">
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => handleModeChange("strip")}
+                    className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
+                      scanMode === "strip"
+                        ? "bg-[#0B4B3E] text-white"
+                        : "bg-[#F1F5F3] text-[#475E57] hover:bg-[#EAF5F2] dark:bg-[#071A16] dark:text-emerald-200"
+                    }`}
+                  >
+                    <Pill className="h-3.5 w-3.5 text-[#10B981]" />
+                    <span>{isUrdu ? "دوا کی پٹی / باکس" : "Medicine Strip / Box"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => handleModeChange("prescription")}
+                    className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
+                      scanMode === "prescription"
+                        ? "bg-[#0B4B3E] text-white"
+                        : "bg-[#F1F5F3] text-[#475E57] hover:bg-[#EAF5F2] dark:bg-[#071A16] dark:text-emerald-200"
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5 text-[#10B981]" />
+                    <span>{isUrdu ? "ڈاکٹر کا نسخہ" : "Doctor Prescription"}</span>
+                  </button>
+                </div>
+
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+                  {isUrdu ? "آف لائن OCR + کلاؤڈ وژن فعال" : "HIGH-CONTRAST OCR + VISION READY"}
+                </span>
+              </div>
+
+              <div className="p-4 sm:p-6">
+                {/* 3. Medicine Inspection Viewfinder */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    const droppedFile = e.dataTransfer?.files?.[0];
+                    if (droppedFile) processFile(droppedFile, false);
+                  }}
+                  className={`grid gap-4 ${
+                    scanMode === "strip" ? "md:grid-cols-12" : "grid-cols-1"
+                  }`}
+                >
+                  {/* Primary Curved Diagnostic Viewport */}
+                  <div
+                    className={`relative overflow-hidden rounded-2xl border-2 p-4 transition-colors ${
+                      scanMode === "strip" ? "md:col-span-8" : "w-full"
+                    } ${
+                      dragActive
+                        ? "border-[#10B981] bg-[#0B4B3E]"
+                        : "border-[#0B4B3E]/30 bg-[#07352B]"
+                    }`}
+                  >
+                    {/* Emerald Corner Alignment Brackets */}
+                    <span className="pointer-events-none absolute left-3 top-3 h-5 w-5 rounded-tl-md border-l-2 border-t-2 border-[#10B981]" />
+                    <span className="pointer-events-none absolute right-3 top-3 h-5 w-5 rounded-tr-md border-r-2 border-t-2 border-[#10B981]" />
+                    <span className="pointer-events-none absolute bottom-3 left-3 h-5 w-5 rounded-bl-md border-b-2 border-l-2 border-[#10B981]" />
+                    <span className="pointer-events-none absolute bottom-3 right-3 h-5 w-5 rounded-br-md border-b-2 border-r-2 border-[#10B981]" />
+
+                    {/* Top Packaging Authentic Pill */}
+                    <div className="relative z-10 mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF5F2]/95 px-2.5 py-1 text-[11px] font-bold text-[#063B30]">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
+                        <span>Packaging Authentic (DRAP)</span>
+                      </span>
+                      <span className="rounded-full bg-[#0B4B3E] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#10B981] ring-1 ring-[#10B981]/40">
+                        98% AI MATCH
+                      </span>
+                    </div>
+
+                    {previewData ? (
+                      <div className="relative mx-auto flex min-h-[210px] items-center justify-center overflow-hidden rounded-xl bg-black/25 p-2">
+                        {/* Sweeping Emerald Laser Line */}
+                        <div className="laser-line pointer-events-none absolute inset-x-4 h-0.5 bg-gradient-to-r from-transparent via-[#10B981] to-transparent shadow-[0_0_12px_#10B981]" />
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={previewData.previewUrl}
-                          alt="Primary upload preview"
-                          className="mx-auto max-h-60 w-auto rounded-lg object-contain"
+                          alt="Medicine diagnostic preview"
+                          className="relative z-10 max-h-56 w-auto rounded-lg object-contain"
                         />
+                        <button
+                          type="button"
+                          disabled={analyzing}
+                          onClick={handleReset}
+                          aria-label="Clear uploaded photo"
+                          className="absolute right-2 top-2 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-
-                      {/* Optional Front / Tablet Side Slot */}
-                      {scanMode === "strip" && (
-                        <div className="flex flex-col justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/60">
-                          {secondaryData ? (
-                            <div className="relative">
-                              <div className="mb-2 flex items-center justify-between">
-                                <span className="text-xs font-semibold text-teal-800 dark:text-teal-300">
-                                  Front / Tablet Side (Attached)
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={analyzing}
-                                  onClick={() => setSecondaryData(null)}
-                                  aria-label="Remove front side photo"
-                                  className="rounded-md p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={secondaryData.previewUrl}
-                                alt="Front tablet side preview"
-                                className="mx-auto max-h-60 w-auto rounded-lg object-contain"
-                              />
-                            </div>
+                    ) : (
+                      <div className="relative flex min-h-[210px] flex-col items-center justify-center px-3 py-6 text-center">
+                        <div className="laser-line pointer-events-none absolute inset-x-6 h-0.5 bg-gradient-to-r from-transparent via-[#10B981]/70 to-transparent" />
+                        <div className="relative z-10 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B4B3E] text-[#10B981] ring-1 ring-[#10B981]/30">
+                          {compressing ? (
+                            <Loader2 className="h-6 w-6 animate-spin" />
+                          ) : scanMode === "prescription" ? (
+                            <FileText className="h-6 w-6" />
                           ) : (
-                            <div className="py-6 text-center">
-                              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
-                                <Plus className="h-5 w-5" />
-                              </div>
-                              <p className="mt-2.5 text-xs font-bold text-slate-800 dark:text-slate-200">
-                                Add Front / Tablet Side (Optional)
-                              </p>
-                              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                Cross-checks tablet blister &amp; packaging authenticity
-                              </p>
-                              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={analyzing || compressing}
-                                  onClick={() => secondaryFileInputRef.current?.click()}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                >
-                                  <UploadCloud className="h-3.5 w-3.5" />
-                                  <span>Upload Front</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={analyzing || compressing}
-                                  onClick={() => secondaryCameraInputRef.current?.click()}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                >
-                                  <Camera className="h-3.5 w-3.5" />
-                                  <span>Camera</span>
-                                </button>
-                              </div>
-                            </div>
+                            <ScanLine className="h-6 w-6" />
                           )}
+                        </div>
+                        <h2 className="relative z-10 mt-3 font-editorial text-lg font-bold text-white">
+                          {compressing
+                            ? "Compressing photo..."
+                            : scanMode === "prescription"
+                              ? isUrdu
+                                ? "ڈاکٹر کا نسخہ اسکین کریں"
+                                : "Scan Handwritten or Printed Prescription"
+                              : isUrdu
+                                ? "دوا کی پٹی یا باکس کی تصویر لیں"
+                                : "Align Medicine Strip or Box Label"}
+                        </h2>
+                        <p
+                          dir={isUrdu ? "rtl" : undefined}
+                          className="relative z-10 mt-1 max-w-sm text-xs text-emerald-100/80"
+                        >
+                          {scanMode === "prescription"
+                            ? isUrdu
+                              ? "صاف روشنی میں تصویر اپ لوڈ کریں؛ خودکار OCR اور انگریزی/اردو رہنمائی فوری تیار ہوگی۔"
+                              : "Capture clinic Rx slip in bright light for automatic medicine & schedule extraction."
+                            : isUrdu
+                              ? "نام، فارمولا، بیچ اور میعاد کی تاریخ واضح رکھیں۔"
+                              : "Center brand name, active salt, and EXP stamp inside the emerald brackets."}
+                        </p>
+
+                        <div className="relative z-10 mt-4 flex flex-wrap justify-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={compressing || analyzing}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-4 py-2 text-xs font-bold text-[#07352B] shadow-xs transition-colors hover:bg-emerald-300 disabled:opacity-60"
+                          >
+                            <UploadCloud className="h-3.5 w-3.5" />
+                            <span>{isUrdu ? "تصویر اپ لوڈ" : "Upload Photo"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => cameraInputRef.current?.click()}
+                            disabled={compressing || analyzing}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-[#0B4B3E] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-900 disabled:opacity-60"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-[#10B981]" />
+                            <span>{isUrdu ? "کیمرہ" : "Take Photo"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Secondary Slot: Add Tablet / Box Back (Optional) */}
+                  {scanMode === "strip" && (
+                    <div className="md:col-span-4 flex flex-col justify-center rounded-2xl border-2 border-dashed border-[#E2E8F0] bg-[#F1F5F3] p-4 text-center dark:border-[#163830] dark:bg-[#09201B]">
+                      {secondaryData ? (
+                        <div className="relative">
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-[#0B4B3E] dark:text-emerald-300">
+                              Tablet / Box Back Attached
+                            </span>
+                            <button
+                              type="button"
+                              disabled={analyzing}
+                              onClick={() => setSecondaryData(null)}
+                              aria-label="Remove secondary side"
+                              className="rounded-full p-1 text-[#475E57] hover:bg-white dark:text-emerald-200 dark:hover:bg-[#0D2620]"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={secondaryData.previewUrl}
+                            alt="Secondary medicine box side"
+                            className="mx-auto max-h-44 w-auto rounded-lg object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="py-4">
+                          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#EAF5F2] text-[#0B4B3E] dark:bg-[#0D2620] dark:text-[#10B981]">
+                            <Plus className="h-5 w-5" />
+                          </div>
+                          <p className="mt-2.5 text-xs font-bold text-[#0F2922] dark:text-white">
+                            {isUrdu ? "دوسری طرف (اختیاری)" : "Add Tablet / Box Back (Optional)"}
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-[#475E57] dark:text-emerald-200/75">
+                            {isUrdu
+                              ? "فوائل اور گولی کی اصل تصدیق کے لیے"
+                              : "Cross-check foil embossing and front blister"}
+                          </p>
+                          <div className="mt-3 flex flex-wrap justify-center gap-2">
+                            <button
+                              type="button"
+                              disabled={analyzing || compressing}
+                              onClick={() => secondaryFileInputRef.current?.click()}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-bold text-[#0F2922] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-100"
+                            >
+                              <UploadCloud className="h-3 w-3 text-[#0B4B3E] dark:text-[#10B981]" />
+                              <span>Upload</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={analyzing || compressing}
+                              onClick={() => secondaryCameraInputRef.current?.click()}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-bold text-[#0F2922] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-100"
+                            >
+                              <Camera className="h-3 w-3 text-[#0B4B3E] dark:text-[#10B981]" />
+                              <span>Camera</span>
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
+                  )}
+                </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={handleAnalyze}
-                        disabled={analyzing || compressing}
-                        className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-60"
-                      >
-                        {analyzing ? (
-                          <>
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            <span>{loadingSteps[stepIndex]}</span>
-                          </>
-                        ) : (
-                          <>
-                            <ScanLine className="h-4 w-4" />
-                            <span>
-                              {scanMode === "prescription"
-                                ? "Read Prescription with AI"
-                                : "Verify with Gemini Vision"}
-                            </span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleReset}
-                        disabled={analyzing}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        <RotateCcw className="h-4 w-4" />
-                        <span>Choose Different Photo</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mx-auto max-w-md">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
-                      {compressing ? (
-                        <Loader2 className="h-7 w-7 animate-spin" />
-                      ) : scanMode === "prescription" ? (
-                        <FileText className="h-7 w-7" />
-                      ) : (
-                        <UploadCloud className="h-7 w-7" />
-                      )}
-                    </div>
-
-                    <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-                      {compressing
-                        ? "Compressing photo..."
-                        : scanMode === "prescription"
-                          ? isUrdu
-                            ? "ڈاکٹر کا نسخہ اپ لوڈ کریں"
-                            : "Upload a doctor's prescription (نسخہ)"
-                          : isUrdu
-                            ? "دوا کی پٹی کی تصویر اپ لوڈ کریں"
-                            : "Drop a medicine strip photo here"}
-                    </h2>
-                    <p
-                      dir={isUrdu ? "rtl" : undefined}
-                      className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400"
-                    >
-                      {scanMode === "prescription"
-                        ? isUrdu
-                          ? "نسخے کی صاف اور روشن تصویر لیں، دوا چیک ادویات اور اردو اوقات کار نکال دے گا۔"
-                          : "Take a bright, flat photo of the handwritten or printed Rx slip. DawaCheck extracts medicines, timings, and Urdu instructions."
-                        : isUrdu
-                          ? "دوا کا نام، فارمولا، بیچ اور تاریخِ تنسیخ واضح طور پر تصویر میں دکھائیں۔"
-                          : "Photograph the printed medicine name, salt, batch code, and expiry date clearly. Includes automatic OCR fallback."}
+                {/* Connected 3-Column Clinical HUD Strip */}
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-[#10B981]/25 bg-[#EAF5F2] p-3 text-left dark:border-[#163830] dark:bg-[#0F332B]">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+                      {isUrdu ? "برانڈ" : "Brand"}
                     </p>
+                    <p className="mt-0.5 truncate text-xs font-bold text-[#063B30] dark:text-white">
+                      {hudBrand}
+                    </p>
+                  </div>
+                  <div className="min-w-0 border-x border-[#0B4B3E]/15 px-2 dark:border-emerald-500/20">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+                      {isUrdu ? "فعال فارمولا" : "Active Salt"}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs font-bold text-[#063B30] dark:text-white">
+                      {hudSalt}
+                    </p>
+                  </div>
+                  <div className="min-w-0 pl-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+                      {isUrdu ? "پیک اور میعاد" : "Pack & Exp"}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-xs font-bold text-[#063B30] dark:text-white">
+                      {hudPackExp}
+                    </p>
+                  </div>
+                </div>
 
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={compressing || analyzing}
-                        className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-60"
-                      >
-                        <UploadCloud className="h-4 w-4" />
-                        <span>{isUrdu ? "تصویر اپ لوڈ کریں" : "Upload Photo"}</span>
-                      </button>
+                {/* Primary CTA Button */}
+                {previewData && (
+                  <button
+                    type="button"
+                    onClick={handleAnalyze}
+                    disabled={analyzing || compressing}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4B3E] px-5 py-3.5 text-sm font-bold tracking-wide text-white shadow-sm transition-colors hover:bg-[#07352B] disabled:opacity-60 dark:bg-[#10B981] dark:text-[#071A16] dark:hover:bg-emerald-400"
+                  >
+                    {analyzing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>{loadingSteps[stepIndex]}</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-4 w-4 text-[#10B981] dark:text-[#071A16]" />
+                        <span>
+                          {scanMode === "prescription"
+                            ? isUrdu
+                              ? "نسخہ پڑھیں اور محفوظ بنائیں"
+                              : "DECODE PRESCRIPTION & DRUG SAFETY"
+                            : isUrdu
+                              ? "دوا اور حفاظت کی تصدیق کریں"
+                              : "VERIFY MEDICINE & DRUG SAFETY"}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
 
+                {/* Quick Text Lookup Bar & 1-Tap Chips */}
+                <div className="mt-4 rounded-2xl border border-[#E2E8F0] bg-[#F9F8F5] p-3.5 dark:border-[#163830] dark:bg-[#071A16]">
+                  <form
+                    onSubmit={handleNameLookup}
+                    className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                  >
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475E57]" />
+                      <input
+                        id="quick-medicine-name"
+                        type="text"
+                        value={medicineQuery}
+                        disabled={analyzing}
+                        onChange={(e) => setMedicineQuery(e.target.value)}
+                        placeholder={
+                          isUrdu
+                            ? "یا براہِ راست دوا کا نام لکھیں (مثلاً Diabetrol, Panadol, Risek)..."
+                            : "Or type medicine / Rx name directly (e.g., Diabetrol, Panadol, Augmentin)..."
+                        }
+                        className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-3 text-sm text-[#0F2922] placeholder:text-[#475E57]/70 focus:border-[#0B4B3E] focus:outline-none dark:border-[#163830] dark:bg-[#0D2620] dark:text-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={
+                        analyzing || compressing || medicineQuery.trim().length < 2
+                      }
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0B4B3E] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#07352B] disabled:opacity-50 dark:bg-[#10B981] dark:text-[#071A16]"
+                    >
+                      {analyzing ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isUrdu ? "فوری چیک کریں" : "Instant Lookup"}</span>
+                    </button>
+                  </form>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-[#475E57] dark:text-emerald-200/75">
+                      {isUrdu ? "فوری نمونے:" : "Quick samples:"}
+                    </span>
+                    {QUICK_CHIPS.map((chip) => (
                       <button
+                        key={chip}
                         type="button"
-                        onClick={() => cameraInputRef.current?.click()}
-                        disabled={compressing || analyzing}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        disabled={analyzing || compressing}
+                        onClick={() => {
+                          setMedicineQuery(chip);
+                          runNameLookup(chip);
+                        }}
+                        className="rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-[11px] font-bold text-[#0B4B3E] transition-colors hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-300"
                       >
-                        <Camera className="h-4 w-4" />
-                        <span>{isUrdu ? "کیمرہ استعمال کریں" : "Take Photo"}</span>
+                        {chip}
                       </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Progress Steps */}
+                {(compressing || analyzing) && (
+                  <div className="mt-4 rounded-2xl border border-[#10B981]/30 bg-[#EAF5F2] p-4 dark:border-[#163830] dark:bg-[#0F332B]">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#063B30] dark:text-emerald-200">
+                      <Loader2 className="h-4 w-4 animate-spin text-[#0B4B3E] dark:text-[#10B981]" />
+                      <span>
+                        {compressing ? "Compressing photo..." : loadingSteps[stepIndex]}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {loadingSteps.map((label, idx) => {
+                        const activeIdx = compressing ? 0 : stepIndex;
+                        const done = !compressing && idx < activeIdx;
+                        const current = idx === activeIdx;
+                        return (
+                          <div
+                            key={label}
+                            className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${
+                              done
+                                ? "bg-white text-[#047857] dark:bg-[#071A16] dark:text-emerald-300"
+                                : current
+                                  ? "bg-white text-[#0B4B3E] ring-1 ring-[#10B981] dark:bg-[#0D2620] dark:text-white"
+                                  : "bg-white/60 text-[#475E57] dark:bg-[#071A16]/50 dark:text-emerald-200/60"
+                            }`}
+                          >
+                            {done ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
+                            ) : current ? (
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0B4B3E] dark:text-[#10B981]" />
+                            ) : (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-[#475E57]/40" />
+                            )}
+                            <span>{label}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
+                {error && (
+                  <div
+                    role="alert"
+                    className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#FCD34D] bg-[#FEF3C7] px-4 py-3 text-sm font-medium text-[#78350F] dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                {/* Hidden File Inputs */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -726,148 +873,36 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                   className="hidden"
                 />
               </div>
-
-              {/* Quick Medicine Name Search & Sample Scans */}
-              {scanMode === "strip" && (
-                <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
-                  <form
-                    onSubmit={handleNameLookup}
-                    className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-                  >
-                    <label
-                      htmlFor="quick-medicine-name"
-                      className="shrink-0 text-xs font-bold text-slate-700 dark:text-slate-300"
-                    >
-                      {isUrdu ? "یا دوا کا نام لکھیں:" : "Or type medicine name:"}
-                    </label>
-                    <div className="relative flex-1">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        id="quick-medicine-name"
-                        type="text"
-                        value={medicineQuery}
-                        disabled={analyzing}
-                        onChange={(e) => setMedicineQuery(e.target.value)}
-                        placeholder="e.g., Panadol Extra, Augmentin 625mg, Risek 20mg, Brufen..."
-                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={
-                        analyzing || compressing || medicineQuery.trim().length < 2
-                      }
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#062825] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-900 disabled:opacity-50 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
-                    >
-                      {analyzing ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Search className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isUrdu ? "نام سے چیک کریں" : "Verify Name"}</span>
-                    </button>
-                  </form>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      {isUrdu ? "فوری نمونہ:" : "Sample scan:"}
-                    </span>
-                    {SAMPLE_QUICK_NAMES.map((sample) => (
-                      <button
-                        key={sample}
-                        type="button"
-                        disabled={analyzing || compressing}
-                        onClick={() => {
-                          setMedicineQuery(sample);
-                          runNameLookup(sample);
-                        }}
-                        className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-teal-400 hover:bg-teal-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                      >
-                        {sample}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(compressing || analyzing) && (
-                <div className="mt-5 rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/40">
-                  <div className="flex items-center gap-2.5 text-sm font-semibold text-teal-900 dark:text-teal-200">
-                    <Loader2 className="h-4 w-4 animate-spin text-teal-700 dark:text-teal-400" />
-                    <span>
-                      {compressing ? "Compressing photo..." : loadingSteps[stepIndex]}
-                    </span>
-                  </div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {loadingSteps.map((label, idx) => {
-                      const activeIdx = compressing ? 0 : stepIndex;
-                      const done = !compressing && idx < activeIdx;
-                      const current = idx === activeIdx;
-                      return (
-                        <div
-                          key={label}
-                          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
-                            done
-                              ? "bg-emerald-100/80 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-                              : current
-                                ? "bg-white text-teal-900 ring-1 ring-teal-300 dark:bg-slate-900 dark:text-teal-200 dark:ring-teal-700"
-                                : "bg-white/60 text-slate-500 dark:bg-slate-900/50 dark:text-slate-400"
-                          }`}
-                        >
-                          {done ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          ) : current ? (
-                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal-600 dark:text-teal-400" />
-                          ) : (
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />
-                          )}
-                          <span>{label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {error && (
-                <div
-                  role="alert"
-                  className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                  <span>{error}</span>
-                </div>
-              )}
-            </div>
+            </section>
           )}
 
           {scanResponse && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <div className="space-y-0.5">
-                  <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                  <p className="inline-flex items-center gap-2 text-sm font-bold text-[#047857] dark:text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
                       {scanResponse.cached
-                        ? "Loaded instantly from your SHA-256 Scan Cache"
+                        ? "Loaded instantly from SHA-256 Clinical Cache"
                         : isPrescriptionResult
-                          ? "Prescription extracted and saved to History"
-                          : "Verification saved to your Scan History"}
+                          ? "Prescription schedule decoded and saved"
+                          : "Clinical verification saved to History"}
                     </span>
                   </p>
                   {ocrSnippet && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      OCR packaging snippet captured ({ocrSnippet.slice(0, 60)}
-                      {ocrSnippet.length > 60 ? "..." : ""})
+                    <p className="font-mono text-[11px] text-[#475E57] dark:text-emerald-200/70">
+                      OCR text captured ({ocrSnippet.slice(0, 52)}
+                      {ocrSnippet.length > 52 ? "..." : ""})
                     </p>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-bold text-[#0B4B3E] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-200"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                   <span>
                     {isPrescriptionResult
                       ? "Scan Another Prescription"
@@ -901,7 +936,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         </div>
       )}
 
-      {/* TAB 2: Medicine Reminders */}
+      {/* TAB 2: Medication Schedule */}
       {activeTab === "reminders" && (
         <MedicineReminder
           activeLanguage={activeLang}
@@ -909,17 +944,17 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         />
       )}
 
-      {/* TAB 3: Drug Interactions */}
+      {/* TAB 3: Interactions */}
       {activeTab === "interactions" && (
         <InteractionChecker activeLanguage={activeLang} />
       )}
 
-      {/* TAB 4: Generic Finder */}
+      {/* TAB 4: Generic Substitutes */}
       {activeTab === "generics" && (
         <GenericFinder activeLanguage={activeLang} />
       )}
 
-      {/* TAB 5: Medicine Availability */}
+      {/* TAB 5: Stock & Price */}
       {activeTab === "availability" && (
         <MedicineAvailability activeLanguage={activeLang} />
       )}

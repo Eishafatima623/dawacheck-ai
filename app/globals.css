@@ -3,25 +3,99 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #F9F8F5;
+  --foreground: #0F2922;
+  --linen-canvas: #F9F8F5;
+  --pure-card: #FFFFFF;
+  --forest-emerald: #0B4B3E;
+  --forest-deep: #07352B;
+  --pharmacy-green: #10B981;
+  --pharmacy-green-deep: #047857;
+  --frosted-mint: #EAF5F2;
+  --on-mint: #063B30;
+  --amber-alert: #D97706;
+  --amber-tint: #FEF3C7;
+  --on-amber: #78350F;
+  --amber-border: #FCD34D;
+  --micro-border: #E2E8F0;
+  --ink-primary: #0F2922;
+  --ink-muted: #475E57;
+  --tray-well: #F1F5F3;
 }
 
 html.dark {
-  --background: #020617;
-  --foreground: #f1f5f9;
+  --background: #071A16;
+  --foreground: #ECFDF5;
+  --linen-canvas: #071A16;
+  --pure-card: #0D2620;
+  --micro-border: #163830;
+  --ink-primary: #ECFDF5;
+  --ink-muted: #A7C4BB;
+  --tray-well: #09201B;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-body), sans-serif;
+  --font-mono: var(--font-mono), monospace;
+  --font-editorial: var(--font-editorial), Georgia, serif;
+  --font-urdu: var(--font-urdu), var(--font-body), sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, serif;
+}
+
+.font-urdu,
+[dir="rtl"],
+[lang="ur"] {
+  font-family: var(--font-urdu), var(--font-body), sans-serif;
+}
+
+[dir="rtl"] {
+  line-height: 1.85;
+}
+
+.card-apothecary {
+  box-shadow: 0 2px 12px rgba(11, 75, 62, 0.05);
+}
+
+html.dark .card-apothecary {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+
+.pill-tray-well {
+  box-shadow:
+    inset 0 2px 5px rgba(11, 75, 62, 0.09),
+    0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html.dark .pill-tray-well {
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(16, 185, 129, 0.12);
+}
+
+@keyframes scanSweep {
+  0%,
+  100% {
+    top: 18%;
+    opacity: 0.45;
+  }
+  50% {
+    top: 76%;
+    opacity: 0.95;
+  }
+}
+
+.laser-line {
+  animation: scanSweep 3.2s ease-in-out infinite;
 }
 
 .no-scrollbar {
@@ -40,7 +114,7 @@ body {
 
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #0F2922 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

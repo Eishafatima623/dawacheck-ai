@@ -64,13 +64,13 @@ export default function MedicineAvailability({ activeLanguage = null }) {
 
   return (
     <div dir={isUrdu ? "rtl" : undefined} className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+      <div className="card-apothecary rounded-2xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+        <h2 className="font-editorial text-xl font-bold text-[#0F2922] dark:text-white">
           {isUrdu
             ? "دوا کی دستیابی، قیمت اور قریبی فارمیسی"
             : "Pakistan Medicine Availability & Pharmacy Finder"}
         </h2>
-        <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        <p className="mt-0.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-200/75">
           {isUrdu
             ? "اپنا شہر منتخب کریں، اندازاً قیمت اور اسٹوریج ہدایت دیکھیں، اور Dvago، Dawaai.pk، Servaid یا Google Maps پر قریبی فارمیسی تلاش کریں۔"
             : "Check availability status, estimated PKR retail range, storage/cold-chain needs, and 1-tap search links across major Pakistani pharmacies."}
@@ -215,7 +215,7 @@ export default function MedicineAvailability({ activeLanguage = null }) {
           </div>
 
           {/* 1-Tap Pharmacy Links & Google Maps */}
-          <div className="md:col-span-2 rounded-2xl border border-teal-200 bg-gradient-to-r from-[#062825] to-teal-900 p-5 text-white shadow-sm">
+          <div className="md:col-span-2 rounded-2xl border border-[#10B981]/30 bg-gradient-to-r from-[#0B4B3E] to-[#07352B] p-5 text-white shadow-sm">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h4 className="flex items-center gap-2 text-base font-bold">

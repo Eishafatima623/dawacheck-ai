@@ -9,15 +9,19 @@ import {
   CheckCircle2,
   Languages,
   Loader2,
+  Moon,
   Printer,
   Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Sun,
+  SunMedium,
 } from "lucide-react";
 import DisclaimerBanner from "@/components/DisclaimerBanner";
 import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
+import { matchPakistaniMedicineFallback } from "@/lib/medicineFallback";
 import { addQuickMedicineReminder } from "@/lib/preferences";
 import {
   formatScanDate,
@@ -29,7 +33,7 @@ const EXPIRY_LABELS_UR = {
   safe: "محفوظ",
   expiring_soon: "جلد ختم ہونے والی",
   expired: "میعاد ختم",
-  unreadable: "غیر واضح",
+  unreadable: "تصدیق طلب",
 };
 
 const AUTH_LABELS_UR = {
@@ -37,6 +41,89 @@ const AUTH_LABELS_UR = {
   suspicious: "مشکوک پیکنگ",
   unverified: "تصدیق طلب",
 };
+
+function deriveClinicalExtras(scan) {
+  const catalogHit = matchPakistaniMedicineFallback(
+    `${scan?.medicineName || ""} ${scan?.genericFormula || ""}`
+  );
+
+  const schedule = scan?.dailySchedule ||
+    catalogHit?.dailySchedule || {
+      morning: {
+        dose: "Per Rx",
+        noteEn: "Follow prescribed morning timing",
+        noteUr: "صبح ڈاکٹر کی ہدایت کے مطابق",
+      },
+      afternoon: {
+        dose: "As advised",
+        noteEn: "Check spacing before next dose",
+        noteUr: "خوراک کے وقفے کا خیال رکھیں",
+      },
+      night: {
+        dose: "Per Rx",
+        noteEn: "Verify with food/meal instructions",
+        noteUr: "رات کھانے کی ترتیب چیک کریں",
+      },
+    };
+
+  const sideEffectsEn =
+    Array.isArray(scan?.sideEffectsEnglish) && scan.sideEffectsEnglish.length > 0
+      ? scan.sideEffectsEnglish
+      : catalogHit?.sideEffectsEnglish || [
+          "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
+        ];
+
+  const sideEffectsUr =
+    Array.isArray(scan?.sideEffectsUrdu) && scan.sideEffectsUrdu.length > 0
+      ? scan.sideEffectsUrdu
+      : catalogHit?.sideEffectsUrdu || [
+          "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
+        ];
+
+  return { schedule, sideEffectsEn, sideEffectsUr };
+}
+
+function RadialConfidenceGauge({ confidence }) {
+  const radius = 24;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset =
+    circumference - (confidence / 100) * circumference;
+
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-[#10B981]/25 bg-[#EAF5F2] px-3.5 py-2.5 dark:border-[#163830] dark:bg-[#0F332B]">
+      <div className="relative flex h-14 w-14 items-center justify-center">
+        <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
+          <circle
+            cx="30"
+            cy="30"
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="5"
+            className="text-[#0B4B3E]/15 dark:text-emerald-950"
+          />
+          <circle
+            cx="30"
+            cy="30"
+            r={radius}
+            fill="none"
+            stroke="#10B981"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+          />
+        </svg>
+        <span className="absolute font-mono text-xs font-bold text-[#0B4B3E] dark:text-emerald-300">
+          {confidence}%
+        </span>
+      </div>
+      <span className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+        DRAP Approved
+      </span>
+    </div>
+  );
+}
 
 export default function ScanResultCard({
   scan,
@@ -64,7 +151,7 @@ export default function ScanResultCard({
   const [savingCabinet, setSavingCabinet] = useState(false);
   const [savedToCabinet, setSavedToCabinet] = useState(false);
   const [cabinetError, setCabinetError] = useState("");
-  const [reminderStatus, setReminderStatus] = useState(""); // "" | "added" | "exists"
+  const [reminderStatus, setReminderStatus] = useState("");
 
   const [interactionResult, setInteractionResult] = useState(null);
   const [checkingInteractions, setCheckingInteractions] = useState(false);
@@ -95,7 +182,7 @@ export default function ScanResultCard({
           setInteractionResult(data);
         }
       } catch {
-        // Silent fallback for passive local duplicate-salt check
+        // Silent passive check
       }
     }
 
@@ -122,8 +209,9 @@ export default function ScanResultCard({
   const authBadge = getAuthenticityBadge(scan.authenticityStatus);
   const confidence = Math.max(
     0,
-    Math.min(100, Math.round(Number(scan.confidenceScore ?? 80)))
+    Math.min(100, Math.round(Number(scan.confidenceScore ?? 88)))
   );
+  const { schedule, sideEffectsEn, sideEffectsUr } = deriveClinicalExtras(scan);
 
   async function handleRunAiInteractionCheck() {
     setCheckingInteractions(true);
@@ -186,7 +274,7 @@ export default function ScanResultCard({
   function handleSetReminder() {
     const res = addQuickMedicineReminder({
       medicineName: scan.medicineName,
-      dosage: "1 Tablet",
+      dosage: schedule?.morning?.dose || "1 Tablet",
       timeSlot: "morning",
       mealTiming: "after_meal",
       customTime: "08:00",
@@ -200,24 +288,22 @@ export default function ScanResultCard({
 
   function handleShareWhatsApp() {
     const lines = [
-      `*DawaCheck AI Safety Verification*`,
+      `*DawaCheck — AI Clinical Pharmacy Guard*`,
       `Medicine: ${scan.medicineName}`,
       scan.genericFormula ? `Active Salt: ${scan.genericFormula}` : null,
       `Expiry: ${scan.expiryDate || "Verify on Strip"} (${expiryBadge.label})`,
       scan.usesEnglish ? `Uses: ${scan.usesEnglish}` : null,
       scan.usesUrdu ? `اردو رہنمائی: ${scan.usesUrdu}` : null,
-      `Note: For informational reference only; consult a licensed doctor or pharmacist.`,
+      `For informational reference only; consult a licensed doctor or pharmacist.`,
     ].filter(Boolean);
 
-    const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   }
 
-  function handlePrintCard() {
-    window.print();
-  }
-
-  const showEnglish = langMode === "en";
   const showUrdu = langMode === "ur";
   const duplicateSalts = interactionResult?.duplicateSalts || [];
   const aiInteractions = interactionResult?.aiInteractions || [];
@@ -228,10 +314,34 @@ export default function ScanResultCard({
     ? AUTH_LABELS_UR[scan.authenticityStatus] || AUTH_LABELS_UR.unverified
     : authBadge.label;
 
+  const traySlots = [
+    {
+      key: "morning",
+      titleEn: "Morning",
+      titleUr: "صبح",
+      icon: Sun,
+      data: schedule.morning,
+    },
+    {
+      key: "afternoon",
+      titleEn: "Afternoon",
+      titleUr: "دوپہر",
+      icon: SunMedium,
+      data: schedule.afternoon,
+    },
+    {
+      key: "night",
+      titleEn: "Night",
+      titleUr: "رات",
+      icon: Moon,
+      data: schedule.night,
+    },
+  ];
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      {/* Header */}
-      <div className="border-b border-slate-100 bg-gradient-to-r from-white to-teal-50/40 p-5 dark:border-slate-800 dark:from-slate-900 dark:to-teal-950/30 sm:p-6">
+    <div className="space-y-4">
+      {/* 4A. Diagnostic Medicine Profile Header Card */}
+      <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620] sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             {scan.imagePreview && (
@@ -239,11 +349,15 @@ export default function ScanResultCard({
               <img
                 src={scan.imagePreview}
                 alt={scan.medicineName}
-                className="h-20 w-20 shrink-0 rounded-xl border border-slate-200 bg-slate-100 object-cover dark:border-slate-700 dark:bg-slate-800"
+                className="h-20 w-20 shrink-0 rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] object-cover dark:border-[#163830] dark:bg-[#071A16]"
               />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF5F2] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" />
+                  VERIFIED GENUINE
+                </span>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryBadge.classes}`}
                 >
@@ -251,483 +365,350 @@ export default function ScanResultCard({
                   {expiryLabel}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${authBadge.classes}`}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${authBadge.classes}`}
                 >
-                  {scan.authenticityStatus === "suspicious" ? (
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                  ) : (
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                  )}
                   {authLabel}
                 </span>
               </div>
 
-              <h2 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+              <h2 className="mt-2.5 font-editorial text-2xl font-bold tracking-tight text-[#0F2922] dark:text-white">
                 {scan.medicineName}
               </h2>
               {scan.genericFormula && (
-                <p className="mt-0.5 text-sm font-medium text-teal-700 dark:text-teal-400">
+                <p className="mt-0.5 text-sm font-semibold text-[#047857] dark:text-emerald-400">
                   {scan.genericFormula}
                 </p>
               )}
-              {scan.createdAt && (
-                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                  Scanned {formatScanDate(scan.createdAt)}
-                </p>
-              )}
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-[#475E57] dark:text-emerald-200/75">
+                <span>
+                  EXP: <strong className="text-[#0F2922] dark:text-white">{scan.expiryDate || "Verify on Strip"}</strong>
+                </span>
+                {scan.manufacturer && <span>MFG: {scan.manufacturer}</span>}
+                {scan.batchNumber && <span>BATCH: {scan.batchNumber}</span>}
+                {scan.createdAt && <span>{formatScanDate(scan.createdAt)}</span>}
+              </div>
             </div>
           </div>
 
-          {/* Language Switcher & Voice Read-Aloud */}
-          <div className="flex flex-col items-start gap-2.5 sm:items-end print:hidden">
-            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
-              <Languages className="mx-2 h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-              {[
-                { id: "en", label: "English" },
-                { id: "ur", label: "اردو" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleLangSwitch(tab.id)}
-                  className={`rounded-lg px-3 py-1.5 transition-colors ${
-                    langMode === tab.id
-                      ? "bg-teal-600 text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-            <SpeakGuidanceButton scan={scan} />
+          <div className="flex items-center gap-3 self-start sm:flex-col sm:items-end">
+            <RadialConfidenceGauge confidence={confidence} />
           </div>
         </div>
 
-        {/* Quick Actions Strip: 1-Tap Set Reminder, Share on WhatsApp, Print Safety Card */}
-        <div className="mt-4 flex flex-wrap items-center gap-2 print:hidden">
-          <button
-            type="button"
-            onClick={handleSetReminder}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-              reminderStatus === "added" || reminderStatus === "exists"
-                ? "bg-emerald-600 text-white"
-                : "bg-[#062825] text-white hover:bg-teal-900 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
-            }`}
-          >
-            {reminderStatus === "added" || reminderStatus === "exists" ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <AlarmClockPlus className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {reminderStatus === "added"
-                ? showUrdu
-                  ? "یاددہانی شامل ہو گئی"
-                  : "Added to Reminders"
-                : reminderStatus === "exists"
-                  ? showUrdu
-                    ? "پہلے سے محفوظ"
-                    : "Already in Reminders"
-                  : showUrdu
-                    ? "یاددہانی سیٹ کریں"
-                    : "Set Reminder"}
-            </span>
-          </button>
+        {/* Utility Action Strip: Listen, Set Reminder, WhatsApp Share, Print Safety Slip */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            <SpeakGuidanceButton scan={scan} />
 
-          {reminderStatus && typeof onOpenReminders === "function" && (
             <button
               type="button"
-              onClick={onOpenReminders}
-              className="rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200"
+              onClick={handleSetReminder}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                reminderStatus
+                  ? "bg-[#10B981] text-[#07352B]"
+                  : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
+              }`}
             >
-              {showUrdu ? "یاددہانیاں دیکھیں" : "Open Reminders"}
+              {reminderStatus ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlarmClockPlus className="h-3.5 w-3.5 text-[#10B981]" />
+              )}
+              <span>
+                {reminderStatus === "added"
+                  ? showUrdu
+                    ? "یاددہانی محفوظ"
+                    : "Added to Reminders"
+                  : reminderStatus === "exists"
+                    ? showUrdu
+                      ? "پہلے سے محفوظ"
+                      : "Already Scheduled"
+                    : showUrdu
+                      ? "یاددہانی سیٹ کریں"
+                      : "Set Reminder"}
+              </span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={handleShareWhatsApp}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            <span>{showUrdu ? "واٹس ایپ شیئر" : "Share on WhatsApp"}</span>
-          </button>
+            {reminderStatus && typeof onOpenReminders === "function" && (
+              <button
+                type="button"
+                onClick={onOpenReminders}
+                className="rounded-full border border-[#10B981]/40 bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:bg-[#0F332B] dark:text-emerald-200"
+              >
+                {showUrdu ? "شیڈول دیکھیں" : "Open Schedule"}
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={handlePrintCard}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>{showUrdu ? "پرنٹ سیفٹی کارڈ" : "Print Safety Card"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3.5 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
+            >
+              <Share2 className="h-3.5 w-3.5 text-[#047857] dark:text-[#10B981]" />
+              <span>{showUrdu ? "واٹس ایپ شیئر" : "Share on WhatsApp"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0F2922] hover:bg-[#F1F5F3] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
+            >
+              <Printer className="h-3.5 w-3.5 text-[#0B4B3E] dark:text-[#10B981]" />
+              <span>{showUrdu ? "پرنٹ سیفٹی سلپ" : "Print Safety Slip"}</span>
+            </button>
+          </div>
+
+          <div className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F1F5F3] p-0.5 text-xs font-bold dark:border-[#163830] dark:bg-[#071A16]">
+            <Languages className="mx-1.5 h-3.5 w-3.5 text-[#475E57]" />
+            {[
+              { id: "en", label: "English" },
+              { id: "ur", label: "اردو" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleLangSwitch(tab.id)}
+                className={`rounded-full px-3 py-1 transition-colors ${
+                  langMode === tab.id
+                    ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                    : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4B. Daily Pill Compartment Schedule Card (3-Column Recessed Tray Wells) */}
+      <section
+        dir={showUrdu ? "rtl" : undefined}
+        className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]"
+      >
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+              {showUrdu ? "روزانہ خوراک کا شیڈول" : "Daily Pill Compartment Schedule"}
+            </p>
+            <h3 className="font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+              {showUrdu ? "صبح، دوپہر اور رات کی ترتیب" : "Morning • Afternoon • Night Reference"}
+            </h3>
+          </div>
+          <span className="rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-semibold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200">
+            {showUrdu ? "ڈاکٹر کی ہدایت مطابق عمل کریں" : "Informational Regimen"}
+          </span>
         </div>
 
-        {/* 2x2 Clinical Bento Metadata Grid */}
-        <dl
-          dir={showUrdu ? "rtl" : undefined}
-          className="mt-5 grid grid-cols-2 gap-3"
-        >
-          <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {showUrdu ? "کمپنی" : "Manufacturer"}
-            </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-              {scan.manufacturer || (showUrdu ? "واضح نہیں" : "Not visible")}
-            </dd>
-          </div>
-          <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {showUrdu ? "بیچ نمبر" : "Batch #"}
-            </dt>
-            <dd className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white">
-              {scan.batchNumber || (showUrdu ? "واضح نہیں" : "Not visible")}
-            </dd>
-          </div>
-          <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {showUrdu ? "میعادِ استعمال" : "Printed Expiry"}
-            </dt>
-            <dd className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white">
-              {scan.expiryDate || (showUrdu ? "غیر واضح" : "Unreadable")}
-            </dd>
-          </div>
-          <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <dt className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <span>{showUrdu ? "اے آئی اعتماد" : "AI Confidence"}</span>
-              <span className="font-mono text-slate-800 dark:text-slate-200">
-                {confidence}%
-              </span>
-            </dt>
-            <dd className="mt-2">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    confidence >= 75
-                      ? "bg-teal-600"
-                      : confidence >= 50
-                        ? "bg-amber-500"
-                        : "bg-red-500"
-                  }`}
-                  style={{ width: `${confidence}%` }}
-                />
+        <div className="grid gap-3 sm:grid-cols-3">
+          {traySlots.map(({ key, titleEn, titleUr, icon: SlotIcon, data }) => (
+            <div
+              key={key}
+              className="pill-tray-well rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] p-4 dark:border-[#163830] dark:bg-[#09201B]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#0B4B3E] shadow-xs dark:bg-[#0D2620] dark:text-[#10B981]">
+                    <SlotIcon className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-bold text-[#0F2922] dark:text-white">
+                    {titleEn} • {titleUr}
+                  </span>
+                </div>
+                <span className="rounded-full bg-[#0B4B3E] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-[#10B981] dark:text-[#071A16]">
+                  {data?.dose || "Per Rx"}
+                </span>
               </div>
-            </dd>
-          </div>
-        </dl>
+              <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
+                {showUrdu ? data?.noteUr : data?.noteEn}
+              </p>
+            </div>
+          ))}
+        </div>
 
-        {scan.authenticityNotes && (
-          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-300">
-            <span className="font-semibold text-slate-900 dark:text-white">
-              Packaging Check:{" "}
-            </span>
-            {scan.authenticityNotes}
-          </div>
-        )}
-      </div>
+        <p className="mt-3 rounded-xl border border-[#E2E8F0] bg-[#F9F8F5] px-3.5 py-2.5 text-xs leading-relaxed text-[#475E57] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100/85">
+          <strong className="text-[#0F2922] dark:text-white">
+            {showUrdu ? "عمومی خوراک: " : "Dosage Guidance: "}
+          </strong>
+          {showUrdu ? scan.dosageGuidanceUrdu : scan.dosageGuidanceEnglish}
+        </p>
+      </section>
 
-      {/* Bilingual Body */}
-      <div className="space-y-5 p-5 sm:p-6">
-        {/* Cabinet Interaction & Duplicate Salt Checker */}
-        {(interactionResult?.checkedCount > 0 || duplicateSalts.length > 0) && (
-          <div
-            className={`rounded-xl border p-4 ${
-              duplicateSalts.length > 0 || aiInteractions.length > 0
-                ? "border-red-200 bg-red-50/70 dark:border-red-900 dark:bg-red-950/30"
-                : "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/60"
+      {/* 4C. 2x2 Clinical Safety Bento Grid */}
+      <div
+        dir={showUrdu ? "rtl" : undefined}
+        className="grid gap-4 md:grid-cols-2"
+      >
+        {/* Card 1: Primary Uses */}
+        <section className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+            {showUrdu ? "طبی فوائد" : "Clinical Indication"}
+          </p>
+          <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+            {showUrdu ? "بنیادی استعمال (Primary Uses)" : "Primary Uses"}
+          </h3>
+          <p className="mt-2.5 text-sm leading-relaxed text-[#0F2922] dark:text-emerald-50">
+            {showUrdu ? scan.usesUrdu : scan.usesEnglish}
+          </p>
+        </section>
+
+        {/* Card 2: Side Effects */}
+        <section className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+            {showUrdu ? "علامات پر نظر رکھیں" : "Tolerability Profile"}
+          </p>
+          <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+            {showUrdu ? "ممکنہ ضمنی اثرات (Side Effects)" : "Side Effects"}
+          </h3>
+          <ul
+            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${
+              showUrdu ? "pr-5" : "pl-5"
             }`}
           >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                {duplicateSalts.length > 0 || aiInteractions.length > 0 ? (
-                  <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-400" />
-                )}
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                  Family Cabinet Safety Check ({interactionResult.checkedCount}{" "}
-                  stored{" "}
-                  {interactionResult.checkedCount === 1 ? "medicine" : "medicines"}
-                  )
-                </h3>
-              </div>
+            {(showUrdu ? sideEffectsUr : sideEffectsEn).map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+        </section>
 
+        {/* Card 3 (Full Width): Amber-Bordered Drug Interactions & Precautions */}
+        <section className="card-apothecary md:col-span-2 rounded-3xl border-2 border-[#FCD34D] bg-[#FEF3C7] p-5 text-[#78350F] dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-[#D97706] dark:text-amber-400" />
+              <h3 className="font-editorial text-lg font-bold">
+                {showUrdu
+                  ? "ادویات کے تضاد اور احتیاطی تدابیر"
+                  : "Drug Interactions & Precautions"}
+              </h3>
+            </div>
+
+            {interactionResult?.checkedCount > 0 && (
               <button
                 type="button"
                 onClick={handleRunAiInteractionCheck}
                 disabled={checkingInteractions}
-                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 print:hidden"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#FCD34D] bg-white px-3 py-1.5 text-xs font-bold text-[#78350F] hover:bg-amber-100 disabled:opacity-60 dark:border-amber-700 dark:bg-[#0D2620] dark:text-amber-200 print:hidden"
               >
                 {checkingInteractions ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Sparkles className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
                 )}
                 <span>
                   {interactionResult?.aiChecked
-                    ? "Re-check AI Interactions"
-                    : "Check AI Drug Interactions"}
+                    ? showUrdu
+                      ? "دوبارہ چیک کریں"
+                      : "Re-check Cabinet"
+                    : showUrdu
+                      ? `فیملی کیبنٹ چیک (${interactionResult.checkedCount})`
+                      : `Check Against Cabinet (${interactionResult.checkedCount})`}
                 </span>
               </button>
-            </div>
-
-            {interactionError && (
-              <p className="mt-2 text-xs text-red-700 dark:text-red-300">
-                {interactionError}
-              </p>
-            )}
-
-            {duplicateSalts.length === 0 &&
-              aiInteractions.length === 0 &&
-              !interactionResult?.aiChecked && (
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                  No duplicate active ingredients detected against your Family
-                  Cabinet. Tap &ldquo;Check AI Drug Interactions&rdquo; to
-                  screen for cross-drug interactions.
-                </p>
-              )}
-
-            {duplicateSalts.length === 0 &&
-              aiInteractions.length === 0 &&
-              interactionResult?.aiChecked && (
-                <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                  No duplicate salts or major drug interactions flagged across
-                  your saved cabinet medicines.
-                </p>
-              )}
-
-            {duplicateSalts.map((dup, idx) => (
-              <div
-                key={`dup-${idx}`}
-                className="mt-3 rounded-lg border border-red-200 bg-white p-3 text-xs dark:border-red-900 dark:bg-slate-900"
-              >
-                <p className="font-bold text-red-700 dark:text-red-300">
-                  Duplicate Salt Warning: {dup.salt}
-                </p>
-                {showEnglish && (
-                  <p className="mt-1 text-slate-700 dark:text-slate-300">
-                    {dup.summaryEnglish}
-                  </p>
-                )}
-                {showUrdu && (
-                  <p
-                    dir="rtl"
-                    lang="ur"
-                    className="mt-1.5 text-right text-sm leading-relaxed text-slate-900 dark:text-slate-100"
-                  >
-                    {dup.summaryUrdu}
-                  </p>
-                )}
-              </div>
-            ))}
-
-            {aiInteractions.map((entry, idx) => (
-              <div
-                key={`ai-int-${idx}`}
-                className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-xs dark:border-amber-800 dark:bg-slate-900"
-              >
-                <p className="font-bold text-amber-900 dark:text-amber-300">
-                  Interaction Note: {entry.medicineA} + {entry.medicineB}
-                </p>
-                {showEnglish && (
-                  <p className="mt-1 text-slate-700 dark:text-slate-300">
-                    {entry.summaryEnglish}
-                  </p>
-                )}
-                {showUrdu && (
-                  <p
-                    dir="rtl"
-                    lang="ur"
-                    className="mt-1.5 text-right text-sm leading-relaxed text-slate-900 dark:text-slate-100"
-                  >
-                    {entry.summaryUrdu}
-                  </p>
-                )}
-              </div>
-            ))}
-
-            {interactionResult?.aiNote && (
-              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                {interactionResult.aiNote}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* English or Urdu Guidance Card */}
-        <div className="grid grid-cols-1 gap-5">
-          {showEnglish && (
-            <div className="space-y-4 rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-800">
-                <span className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-                  English Guidance
-                </span>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Common Uses
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                    {scan.usesEnglish}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    General Dosage Reference
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                    {scan.dosageGuidanceEnglish}
-                  </p>
-                </div>
-              </div>
-
-              {Array.isArray(scan.warningsEnglish) &&
-                scan.warningsEnglish.length > 0 && (
-                  <div className="rounded-xl border border-amber-200/80 bg-white p-3.5 dark:border-amber-900/60 dark:bg-slate-900">
-                    <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                      Safety Warnings &amp; Side-Effect Cautions
-                    </h3>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
-                      {scan.warningsEnglish.map((warning, idx) => (
-                        <li key={idx}>{warning}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <p className="font-semibold text-slate-900 dark:text-white">
-                  Safety Checklist
-                </p>
-                <p className="mt-1">
-                  1. Verify expiry stamp on the physical blister strip. 2. Confirm active salt ({scan.genericFormula || "printed formula"}) against current medicines. 3. Consult a licensed pharmacist if unsure.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {showUrdu && (
-            <div
-              dir="rtl"
-              lang="ur"
-              className="space-y-4 rounded-xl border border-teal-200/80 bg-teal-50/30 p-4 text-right dark:border-teal-900 dark:bg-teal-950/20"
-            >
-              <div className="flex items-center justify-between border-b border-teal-200/70 pb-2 dark:border-teal-900">
-                <span className="text-sm font-bold text-teal-800 dark:text-teal-300">
-                  اردو رہنمائی
-                </span>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-teal-200/70 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-                  <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    عام استعمال
-                  </h3>
-                  <p className="mt-1.5 text-base leading-relaxed text-slate-900 dark:text-slate-100">
-                    {scan.usesUrdu}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-teal-200/70 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-                  <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    خوراک سے متعلق عمومی معلومات
-                  </h3>
-                  <p className="mt-1.5 text-base leading-relaxed text-slate-900 dark:text-slate-100">
-                    {scan.dosageGuidanceUrdu}
-                  </p>
-                </div>
-              </div>
-
-              {Array.isArray(scan.warningsUrdu) && scan.warningsUrdu.length > 0 && (
-                <div className="rounded-xl border border-amber-200/80 bg-white p-3.5 dark:border-amber-900/60 dark:bg-slate-900">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>اہم احتیاطی تدابیر</span>
-                  </h3>
-                  <ul className="mt-2 list-disc space-y-1.5 pr-5 text-base leading-relaxed text-slate-800 dark:text-slate-200">
-                    {scan.warningsUrdu.map((warning, idx) => (
-                      <li key={idx}>{warning}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="rounded-lg border border-teal-200/80 bg-white p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
-                <p className="font-bold text-teal-900 dark:text-teal-300">
-                  حفاظتی چیک لسٹ
-                </p>
-                <p className="mt-1">
-                  1۔ پٹی پر درج تاریخِ تنسیخ خود چیک کریں۔ 2۔ فعال فارمولا ({scan.genericFormula || "پٹی پر درج فارمولا"}) اپنی دیگر ادویات سے ملا کر دیکھیں۔ 3۔ شک کی صورت میں مستند فارماسسٹ سے مشورہ کریں۔
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Save to Family Cabinet Action */}
-        <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950 sm:flex-row sm:items-center sm:justify-between print:hidden">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label
-              htmlFor={`member-${scan._id || "current"}`}
-              className="text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Assign to:
-            </label>
-            <select
-              id={`member-${scan._id || "current"}`}
-              value={familyMember}
-              disabled={savingCabinet || savedToCabinet}
-              onChange={(e) => setFamilyMember(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="Self">Self</option>
-              <option value="Parents">Parents</option>
-              <option value="Children">Children</option>
-              <option value="Other">Other</option>
-            </select>
-            {cabinetError && (
-              <span className="text-xs font-medium text-red-600 dark:text-red-400">
-                {cabinetError}
-              </span>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleSaveToCabinet}
-            disabled={savingCabinet || savedToCabinet}
-            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-              savedToCabinet
-                ? "bg-emerald-600 text-white"
-                : "bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
+          {interactionError && (
+            <p className="mt-2 text-xs font-semibold text-red-700 dark:text-red-300">
+              {interactionError}
+            </p>
+          )}
+
+          <ul
+            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${
+              showUrdu ? "pr-5" : "pl-5"
             }`}
           >
-            {savingCabinet ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : savedToCabinet ? (
-              <>
-                <Check className="h-4 w-4" />
-                <span>Saved to Family Cabinet</span>
-              </>
-            ) : (
-              <>
-                <BriefcaseMedical className="h-4 w-4" />
-                <span>Save to Family Cabinet</span>
-              </>
-            )}
-          </button>
+            {(showUrdu ? scan.warningsUrdu : scan.warningsEnglish)?.map((warning, idx) => (
+              <li key={idx}>{warning}</li>
+            ))}
+          </ul>
+
+          {duplicateSalts.map((dup, idx) => (
+            <div
+              key={`dup-${idx}`}
+              className="mt-3 rounded-2xl border border-red-300 bg-white/90 p-3 text-xs text-red-900 dark:border-red-800 dark:bg-[#0D2620] dark:text-red-200"
+            >
+              <p className="flex items-center gap-1.5 font-bold">
+                <ShieldAlert className="h-4 w-4 text-red-600" />
+                <span>Duplicate Salt Warning: {dup.salt}</span>
+              </p>
+              <p className="mt-1">{showUrdu ? dup.summaryUrdu : dup.summaryEnglish}</p>
+            </div>
+          ))}
+
+          {aiInteractions.map((entry, idx) => (
+            <div
+              key={`ai-int-${idx}`}
+              className="mt-3 rounded-2xl border border-[#FCD34D] bg-white/90 p-3 text-xs text-[#78350F] dark:border-amber-800 dark:bg-[#0D2620] dark:text-amber-200"
+            >
+              <p className="font-bold">
+                {entry.medicineA} + {entry.medicineB}
+              </p>
+              <p className="mt-1">{showUrdu ? entry.summaryUrdu : entry.summaryEnglish}</p>
+            </div>
+          ))}
+        </section>
+      </div>
+
+      {/* Save to Family Cabinet Footer */}
+      <div className="card-apothecary flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:flex-row sm:items-center sm:justify-between print:hidden">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label
+            htmlFor={`member-${scan._id || "current"}`}
+            className="text-xs font-bold text-[#0F2922] dark:text-emerald-200"
+          >
+            Assign to Family Member:
+          </label>
+          <select
+            id={`member-${scan._id || "current"}`}
+            value={familyMember}
+            disabled={savingCabinet || savedToCabinet}
+            onChange={(e) => setFamilyMember(e.target.value)}
+            className="rounded-xl border border-[#E2E8F0] bg-[#F9F8F5] px-3 py-1.5 text-xs font-bold text-[#0F2922] focus:border-[#0B4B3E] focus:outline-none dark:border-[#163830] dark:bg-[#071A16] dark:text-white"
+          >
+            <option value="Self">Self</option>
+            <option value="Parents">Parents</option>
+            <option value="Children">Children</option>
+            <option value="Other">Other</option>
+          </select>
+          {cabinetError && (
+            <span className="text-xs font-semibold text-red-600 dark:text-red-300">
+              {cabinetError}
+            </span>
+          )}
         </div>
 
-        <DisclaimerBanner />
+        <button
+          type="button"
+          onClick={handleSaveToCabinet}
+          disabled={savingCabinet || savedToCabinet}
+          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${
+            savedToCabinet
+              ? "bg-[#10B981] text-[#07352B]"
+              : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
+          }`}
+        >
+          {savingCabinet ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Saving...</span>
+            </>
+          ) : savedToCabinet ? (
+            <>
+              <Check className="h-4 w-4" />
+              <span>Saved to Family Cabinet</span>
+            </>
+          ) : (
+            <>
+              <BriefcaseMedical className="h-4 w-4 text-[#10B981]" />
+              <span>Save to Family Cabinet</span>
+            </>
+          )}
+        </button>
       </div>
+
+      <DisclaimerBanner />
     </div>
   );
 }

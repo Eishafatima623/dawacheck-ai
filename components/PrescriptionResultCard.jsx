@@ -109,9 +109,9 @@ export default function PrescriptionResultCard({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white dark:border-[#163830] dark:bg-[#0D2620]">
       {/* Header */}
-      <div className="border-b border-slate-100 bg-gradient-to-r from-white to-sky-50/50 p-5 dark:border-slate-800 dark:from-slate-900 dark:to-teal-950/30 sm:p-6">
+      <div className="border-b border-[#E2E8F0] bg-gradient-to-r from-white to-[#EAF5F2]/70 p-5 dark:border-[#163830] dark:from-[#0D2620] dark:to-[#0F332B]/70 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             {imagePreview ? (
@@ -128,11 +128,11 @@ export default function PrescriptionResultCard({
             )}
 
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">
-                <Stethoscope className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-bold text-[#063B30] ring-1 ring-[#10B981]/30 dark:bg-[#0F332B] dark:text-emerald-300">
+                <Stethoscope className="h-3.5 w-3.5 text-[#10B981]" />
                 Doctor&apos;s Prescription (نسخہ)
               </span>
-              <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+              <h2 className="mt-2 font-editorial text-xl font-bold tracking-tight text-[#0F2922] dark:text-white sm:text-2xl">
                 Extracted Medication Schedule
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
@@ -243,8 +243,20 @@ export default function PrescriptionResultCard({
         )}
 
         {medicines.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600">
-            No individual medicine lines were clearly legible on this photo.
+          <div
+            dir={showUrdu ? "rtl" : undefined}
+            className="rounded-2xl border border-[#FCD34D] bg-[#FEF3C7] p-5 text-sm text-[#78350F] dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <p className="font-bold">
+              {showUrdu
+                ? "تصویر سے ادویات کی تحریر واضح نہیں پڑھی جا سکی"
+                : "Handwriting was not clearly legible from this photo"}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed">
+              {showUrdu
+                ? "فوری انگریزی و اردو رہنمائی کے لیے اوپر 'Scan Another Prescription' دبا کر نیچے دیے گئے سرچ باکس میں دوا کا نام لکھیں۔"
+                : "Tap 'Scan Another Prescription' above and type the medicine name(s) in the Quick Text Lookup bar for instant Pakistani drug uses, schedules, and precautions."}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
