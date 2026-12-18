@@ -52,7 +52,37 @@ const WORKSPACE_TABS = [
 
 const QUICK_CHIPS = ["Diabetrol", "Panadol", "Augmentin", "Risek", "Brufen"];
 
-function resizeToJpegDataUrl(img, maxDim, quality) {
+function applySharpenPass(ctx, width, height) {
+  try {
+    const src = ctx.getImageData(0, 0, width, height);
+    const dst = ctx.createImageData(width, height);
+    const s = src.data;
+    const d = dst.data;
+    // Fast 5-tap unsharp-like center boost (weight 0.25) preserving color & crisp text edges
+    for (let y = 1; y < height - 1; y += 1) {
+      const rowOffset = y * width;
+      for (let x = 1; x < width - 1; x += 1) {
+        const idx = (rowOffset + x) * 4;
+        const up = idx - width * 4;
+        const down = idx + width * 4;
+        const left = idx - 4;
+        const right = idx + 4;
+        for (let c = 0; c < 3; c += 1) {
+          const avgNeighbors =
+            (s[up + c] + s[down + c] + s[left + c] + s[right + c]) * 0.25;
+          const sharpened = s[idx + c] + (s[idx + c] - avgNeighbors) * 0.45;
+          d[idx + c] = sharpened < 0 ? 0 : sharpened > 255 ? 255 : sharpened;
+        }
+        d[idx + 3] = s[idx + 3];
+      }
+    }
+    ctx.putImageData(dst, 0, 0);
+  } catch {
+    // Skip sharpen if memory/canvas security prevents pixel read
+  }
+}
+
+function resizeToJpegDataUrl(img, maxDim, quality, { enhance = false } = {}) {
   const longestSide = Math.max(img.width, img.height);
   const scale = longestSide > maxDim ? maxDim / longestSide : 1;
   const width = Math.max(1, Math.round(img.width * scale));
@@ -68,7 +98,15 @@ function resizeToJpegDataUrl(img, maxDim, quality) {
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
+  if (enhance) {
+    ctx.filter = "contrast(118%) brightness(103%) saturate(95%)";
+  }
   ctx.drawImage(img, 0, 0, width, height);
+  ctx.filter = "none";
+
+  if (enhance && width * height <= 2_600_000) {
+    applySharpenPass(ctx, width, height);
+  }
 
   return canvas.toDataURL("image/jpeg", quality);
 }
@@ -80,15 +118,15 @@ function compressMedicineImage(file) {
 
     img.onload = () => {
       try {
-        let aiDataUrl = resizeToJpegDataUrl(img, 1024, 0.75);
+        let aiDataUrl = resizeToJpegDataUrl(img, 1600, 0.8, { enhance: true });
         let base64 = aiDataUrl.split(",")[1] || "";
 
-        if (base64.length > 320_000) {
-          aiDataUrl = resizeToJpegDataUrl(img, 800, 0.62);
+        if (base64.length > 480_000) {
+          aiDataUrl = resizeToJpegDataUrl(img, 1280, 0.72, { enhance: true });
           base64 = aiDataUrl.split(",")[1] || "";
         }
-        if (base64.length > 320_000) {
-          aiDataUrl = resizeToJpegDataUrl(img, 640, 0.55);
+        if (base64.length > 480_000) {
+          aiDataUrl = resizeToJpegDataUrl(img, 960, 0.62, { enhance: true });
           base64 = aiDataUrl.split(",")[1] || "";
         }
 
@@ -518,14 +556,14 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                     <span className="pointer-events-none absolute bottom-3 left-3 h-5 w-5 rounded-bl-md border-b-2 border-l-2 border-[#10B981]" />
                     <span className="pointer-events-none absolute bottom-3 right-3 h-5 w-5 rounded-br-md border-b-2 border-r-2 border-[#10B981]" />
 
-                    {/* Top Packaging Authentic Pill */}
+                    {/* Top Viewfinder Status Pills */}
                     <div className="relative z-10 mb-3 flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF5F2]/95 px-2.5 py-1 text-[11px] font-bold text-[#063B30]">
                         <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
-                        <span>Packaging Authentic (DRAP)</span>
+                        <span>DRAP Clinical Vision</span>
                       </span>
                       <span className="rounded-full bg-[#0B4B3E] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#10B981] ring-1 ring-[#10B981]/40">
-                        98% AI MATCH
+                        {previewData ? "READY • 1600PX CONTRAST+" : "VISION + SHARPEN READY"}
                       </span>
                     </div>
 
@@ -924,11 +962,17 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                 />
               ) : (
                 <ScanResultCard
+                  key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
                   scan={scanResponse.scan}
                   initialLanguage={activeLang}
                   activeLanguage={activeLang}
                   onLanguageChange={handleLanguageSelect}
                   onOpenReminders={() => setActiveTab("reminders")}
+                  onScanUpdated={(nextScan) =>
+                    setScanResponse((prev) =>
+                      prev ? { ...prev, scan: nextScan } : prev
+                    )
+                  }
                 />
               )}
             </div>

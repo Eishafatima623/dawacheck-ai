@@ -10,6 +10,7 @@ import {
   Languages,
   Loader2,
   Moon,
+  Pencil,
   Printer,
   Share2,
   ShieldAlert,
@@ -25,7 +26,6 @@ import { matchPakistaniMedicineFallback } from "@/lib/medicineFallback";
 import { addQuickMedicineReminder } from "@/lib/preferences";
 import {
   formatScanDate,
-  getAuthenticityBadge,
   getExpiryBadge,
 } from "@/lib/scanFormatters";
 
@@ -36,12 +36,6 @@ const EXPIRY_LABELS_UR = {
   unreadable: "تصدیق طلب",
 };
 
-const AUTH_LABELS_UR = {
-  looks_authentic: "پیکنگ درست معلوم ہوتی ہے",
-  suspicious: "مشکوک پیکنگ",
-  unverified: "تصدیق طلب",
-};
-
 function deriveClinicalExtras(scan) {
   const catalogHit = matchPakistaniMedicineFallback(
     `${scan?.medicineName || ""} ${scan?.genericFormula || ""}`
@@ -49,48 +43,56 @@ function deriveClinicalExtras(scan) {
 
   const schedule = scan?.dailySchedule ||
     catalogHit?.dailySchedule || {
-      morning: {
-        dose: "Per Rx",
-        noteEn: "Follow prescribed morning timing",
-        noteUr: "صبح ڈاکٹر کی ہدایت کے مطابق",
-      },
-      afternoon: {
-        dose: "As advised",
-        noteEn: "Check spacing before next dose",
-        noteUr: "خوراک کے وقفے کا خیال رکھیں",
-      },
-      night: {
-        dose: "Per Rx",
-        noteEn: "Verify with food/meal instructions",
-        noteUr: "رات کھانے کی ترتیب چیک کریں",
-      },
-    };
+    morning: {
+      dose: "Per Rx",
+      noteEn: "Follow prescribed morning timing",
+      noteUr: "صبح ڈاکٹر کی ہدایت کے مطابق",
+    },
+    afternoon: {
+      dose: "As advised",
+      noteEn: "Check spacing before next dose",
+      noteUr: "خوراک کے وقفے کا خیال رکھیں",
+    },
+    night: {
+      dose: "Per Rx",
+      noteEn: "Verify with food/meal instructions",
+      noteUr: "رات کھانے کی ترتیب چیک کریں",
+    },
+  };
 
   const sideEffectsEn =
     Array.isArray(scan?.sideEffectsEnglish) && scan.sideEffectsEnglish.length > 0
       ? scan.sideEffectsEnglish
       : catalogHit?.sideEffectsEnglish || [
-          "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
-        ];
+        "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
+      ];
 
   const sideEffectsUr =
     Array.isArray(scan?.sideEffectsUrdu) && scan.sideEffectsUrdu.length > 0
       ? scan.sideEffectsUrdu
       : catalogHit?.sideEffectsUrdu || [
-          "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
-        ];
+        "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
+      ];
 
   return { schedule, sideEffectsEn, sideEffectsUr };
 }
 
-function RadialConfidenceGauge({ confidence }) {
+function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
   const radius = 24;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
     circumference - (confidence / 100) * circumference;
 
+  const isLow = confidence < 60;
+
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-[#10B981]/25 bg-[#EAF5F2] px-3.5 py-2.5 dark:border-[#163830] dark:bg-[#0F332B]">
+    <div
+      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${
+        isLow
+          ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
+          : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
+      }`}
+    >
       <div className="relative flex h-14 w-14 items-center justify-center">
         <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
           <circle
@@ -100,26 +102,42 @@ function RadialConfidenceGauge({ confidence }) {
             fill="none"
             stroke="currentColor"
             strokeWidth="5"
-            className="text-[#0B4B3E]/15 dark:text-emerald-950"
+            className={
+              isLow
+                ? "text-amber-900/15 dark:text-amber-950"
+                : "text-[#0B4B3E]/15 dark:text-emerald-950"
+            }
           />
           <circle
             cx="30"
             cy="30"
             r={radius}
             fill="none"
-            stroke="#10B981"
+            stroke={isLow ? "#D97706" : "#10B981"}
             strokeWidth="5"
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
           />
         </svg>
-        <span className="absolute font-mono text-xs font-bold text-[#0B4B3E] dark:text-emerald-300">
+        <span
+          className={`absolute font-mono text-xs font-bold ${
+            isLow
+              ? "text-[#78350F] dark:text-amber-200"
+              : "text-[#0B4B3E] dark:text-emerald-300"
+          }`}
+        >
           {confidence}%
         </span>
       </div>
-      <span className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
-        DRAP Approved
+      <span
+        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
+          isLow
+            ? "text-[#78350F] dark:text-amber-300"
+            : "text-[#047857] dark:text-emerald-400"
+        }`}
+      >
+        {caption}
       </span>
     </div>
   );
@@ -131,6 +149,7 @@ export default function ScanResultCard({
   activeLanguage = null,
   onLanguageChange = null,
   onOpenReminders = null,
+  onScanUpdated = null,
 }) {
   const [localLangMode, setLocalLangMode] = useState(
     initialLanguage === "ur" ? "ur" : "en"
@@ -147,6 +166,26 @@ export default function ScanResultCard({
     }
   }
 
+  const [overrideScan, setOverrideScan] = useState(null);
+  const activeScan = overrideScan || scan;
+  const initialConf = Math.max(
+    0,
+    Math.min(100, Math.round(Number(activeScan?.confidenceScore ?? 88)))
+  );
+  const isInitialLowConf = initialConf < 60;
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editedName, setEditedName] = useState(
+    () =>
+      String(scan?.medicineName || "")
+        .replace(/^Best Guess:\s*/i, "")
+        .replace(/\s*\(Manual Verification Recommended\)$/i, "")
+        .trim()
+  );
+  const [confirmingName, setConfirmingName] = useState(false);
+  const [confirmError, setConfirmError] = useState("");
+  const [manuallyConfirmed, setManuallyConfirmed] = useState(false);
+
   const [familyMember, setFamilyMember] = useState("Self");
   const [savingCabinet, setSavingCabinet] = useState(false);
   const [savedToCabinet, setSavedToCabinet] = useState(false);
@@ -158,7 +197,7 @@ export default function ScanResultCard({
   const [interactionError, setInteractionError] = useState("");
 
   useEffect(() => {
-    if (!scan || scan.scanType === "prescription") {
+    if (!activeScan || activeScan.scanType === "prescription") {
       return;
     }
 
@@ -171,8 +210,8 @@ export default function ScanResultCard({
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
-            medicineName: scan.medicineName || "",
-            genericFormula: scan.genericFormula || "",
+            medicineName: activeScan.medicineName || "",
+            genericFormula: activeScan.genericFormula || "",
             familyMember: "All",
             useAi: false,
           }),
@@ -188,16 +227,16 @@ export default function ScanResultCard({
 
     checkLocalDuplicateSalts();
     return () => controller.abort();
-  }, [scan]);
+  }, [activeScan]);
 
-  if (!scan) return null;
+  if (!activeScan) return null;
 
-  if (scan.scanType === "prescription" && scan.prescriptionData) {
+  if (activeScan.scanType === "prescription" && activeScan.prescriptionData) {
     return (
       <PrescriptionResultCard
-        prescription={scan.prescriptionData}
-        imagePreview={scan.imagePreview || ""}
-        sourceScanId={scan._id}
+        prescription={activeScan.prescriptionData}
+        imagePreview={activeScan.imagePreview || ""}
+        sourceScanId={activeScan._id}
         initialLanguage={initialLanguage}
         activeLanguage={activeLanguage}
         onLanguageChange={onLanguageChange}
@@ -205,13 +244,70 @@ export default function ScanResultCard({
     );
   }
 
-  const expiryBadge = getExpiryBadge(scan.expiryStatus);
-  const authBadge = getAuthenticityBadge(scan.authenticityStatus);
-  const confidence = Math.max(
-    0,
-    Math.min(100, Math.round(Number(scan.confidenceScore ?? 88)))
-  );
-  const { schedule, sideEffectsEn, sideEffectsUr } = deriveClinicalExtras(scan);
+  const expiryBadge = getExpiryBadge(activeScan.expiryStatus);
+  const confidence = manuallyConfirmed
+    ? 100
+    : Math.max(
+        0,
+        Math.min(100, Math.round(Number(activeScan.confidenceScore ?? 88)))
+      );
+  const { schedule, sideEffectsEn, sideEffectsUr } = deriveClinicalExtras(activeScan);
+
+  async function handleConfirmMedicineName(event) {
+    event.preventDefault();
+    const clean = editedName.trim();
+    if (clean.length < 2 || confirmingName) {
+      setConfirmError("Enter at least 2 characters.");
+      return;
+    }
+
+    setConfirmError("");
+    setConfirmingName(true);
+    try {
+      const response = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scanMode: "strip",
+          medicineName: clean,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.scan) {
+        setConfirmError(data?.error || "Unable to verify entered medicine name.");
+        return;
+      }
+
+      const mergedScan = {
+        ...data.scan,
+        imagePreview: activeScan.imagePreview || data.scan.imagePreview || "",
+        expiryDate:
+          activeScan.expiryDate &&
+          activeScan.expiryDate !== "Unreadable" &&
+          activeScan.expiryDate !== "Check Physical Strip"
+            ? activeScan.expiryDate
+            : data.scan.expiryDate,
+        expiryStatus:
+          activeScan.expiryStatus && activeScan.expiryStatus !== "unreadable"
+            ? activeScan.expiryStatus
+            : data.scan.expiryStatus,
+        confidenceScore: 100,
+        authenticityStatus: "looks_authentic",
+      };
+
+      setOverrideScan(mergedScan);
+      setManuallyConfirmed(true);
+      setEditOpen(false);
+      setEditedName(mergedScan.medicineName);
+      if (typeof onScanUpdated === "function") {
+        onScanUpdated(mergedScan);
+      }
+    } catch {
+      setConfirmError("Network error while confirming medicine name.");
+    } finally {
+      setConfirmingName(false);
+    }
+  }
 
   async function handleRunAiInteractionCheck() {
     setCheckingInteractions(true);
@@ -221,8 +317,8 @@ export default function ScanResultCard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          medicineName: scan.medicineName || "",
-          genericFormula: scan.genericFormula || "",
+          medicineName: activeScan.medicineName || "",
+          genericFormula: activeScan.genericFormula || "",
           familyMember: "All",
           useAi: true,
         }),
@@ -248,14 +344,14 @@ export default function ScanResultCard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          medicineName: scan.medicineName,
-          genericFormula: scan.genericFormula || "",
-          expiryDate: scan.expiryDate || "Unreadable",
-          expiryStatus: scan.expiryStatus || "unreadable",
-          dosageSchedule: scan.dosageGuidanceEnglish || "",
+          medicineName: activeScan.medicineName,
+          genericFormula: activeScan.genericFormula || "",
+          expiryDate: activeScan.expiryDate || "Verify on Strip",
+          expiryStatus: activeScan.expiryStatus || "unreadable",
+          dosageSchedule: activeScan.dosageGuidanceEnglish || "",
           familyMember,
-          notes: scan.authenticityNotes || "",
-          sourceScanId: scan._id ? String(scan._id) : null,
+          notes: activeScan.authenticityNotes || "",
+          sourceScanId: activeScan._id ? String(activeScan._id) : null,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -273,7 +369,7 @@ export default function ScanResultCard({
 
   function handleSetReminder() {
     const res = addQuickMedicineReminder({
-      medicineName: scan.medicineName,
+      medicineName: activeScan.medicineName,
       dosage: schedule?.morning?.dose || "1 Tablet",
       timeSlot: "morning",
       mealTiming: "after_meal",
@@ -289,11 +385,11 @@ export default function ScanResultCard({
   function handleShareWhatsApp() {
     const lines = [
       `*DawaCheck — AI Clinical Pharmacy Guard*`,
-      `Medicine: ${scan.medicineName}`,
-      scan.genericFormula ? `Active Salt: ${scan.genericFormula}` : null,
-      `Expiry: ${scan.expiryDate || "Verify on Strip"} (${expiryBadge.label})`,
-      scan.usesEnglish ? `Uses: ${scan.usesEnglish}` : null,
-      scan.usesUrdu ? `اردو رہنمائی: ${scan.usesUrdu}` : null,
+      `Medicine: ${activeScan.medicineName}`,
+      activeScan.genericFormula ? `Active Salt: ${activeScan.genericFormula}` : null,
+      `Expiry: ${activeScan.expiryDate || "Check Physical Strip"}`,
+      activeScan.usesEnglish ? `Uses: ${activeScan.usesEnglish}` : null,
+      activeScan.usesUrdu ? `اردو رہنمائی: ${activeScan.usesUrdu}` : null,
       `For informational reference only; consult a licensed doctor or pharmacist.`,
     ].filter(Boolean);
 
@@ -307,12 +403,55 @@ export default function ScanResultCard({
   const showUrdu = langMode === "ur";
   const duplicateSalts = interactionResult?.duplicateSalts || [];
   const aiInteractions = interactionResult?.aiInteractions || [];
-  const expiryLabel = showUrdu
-    ? EXPIRY_LABELS_UR[scan.expiryStatus] || EXPIRY_LABELS_UR.unreadable
-    : expiryBadge.label;
-  const authLabel = showUrdu
-    ? AUTH_LABELS_UR[scan.authenticityStatus] || AUTH_LABELS_UR.unverified
-    : authBadge.label;
+  const showInlineEditBox =
+    editOpen || (!manuallyConfirmed && (isInitialLowConf || confidence < 60));
+
+  // Coherent primary status pill (never show contradictory Verified + Unverified badges together)
+  const isSuspicious = activeScan.authenticityStatus === "suspicious";
+  const primaryStatusBadge = manuallyConfirmed
+    ? {
+        label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
+        classes:
+          "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+        gaugeCaption: "Confirmed",
+      }
+    : isSuspicious
+      ? {
+          label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
+          classes:
+            "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
+          gaugeCaption: "Inspect Pack",
+        }
+      : confidence >= 70 && activeScan.authenticityStatus === "looks_authentic"
+        ? {
+            label: showUrdu ? "مستند شناخت شدہ" : "VERIFIED GENUINE",
+            classes:
+              "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+            gaugeCaption: "DRAP Approved",
+          }
+        : confidence >= 60
+          ? {
+              label: showUrdu ? "اے آئی سے شناخت شدہ" : "AI IDENTIFIED",
+              classes:
+                "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+              gaugeCaption: "AI Match",
+            }
+          : {
+              label: showUrdu ? "بہترین اندازہ — تصدیق کریں" : "BEST GUESS — CONFIRM NAME",
+              classes:
+                "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
+              gaugeCaption: "Best Guess",
+            };
+
+  const expiryKnown =
+    activeScan.expiryStatus && activeScan.expiryStatus !== "unreadable";
+  const expiryPillLabel = showUrdu
+    ? expiryKnown
+      ? EXPIRY_LABELS_UR[activeScan.expiryStatus]
+      : "میعاد پٹی پر دیکھیں"
+    : expiryKnown
+      ? expiryBadge.label
+      : "Check Physical Strip EXP";
 
   const traySlots = [
     {
@@ -344,70 +483,148 @@ export default function ScanResultCard({
       <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620] sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
-            {scan.imagePreview && (
+            {activeScan.imagePreview && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={scan.imagePreview}
-                alt={scan.medicineName}
+                src={activeScan.imagePreview}
+                alt={activeScan.medicineName}
                 className="h-20 w-20 shrink-0 rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] object-cover dark:border-[#163830] dark:bg-[#071A16]"
               />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF5F2] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" />
-                  VERIFIED GENUINE
-                </span>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryBadge.classes}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider ${primaryStatusBadge.classes}`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${expiryBadge.dot}`} />
-                  {expiryLabel}
+                  {isSuspicious ? (
+                    <ShieldAlert className="h-3.5 w-3.5 text-red-600" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" />
+                  )}
+                  {primaryStatusBadge.label}
                 </span>
+
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${authBadge.classes}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                    expiryKnown
+                      ? expiryBadge.classes
+                      : "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200"
+                  }`}
                 >
-                  {authLabel}
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      expiryKnown ? expiryBadge.dot : "bg-[#D97706]"
+                    }`}
+                  />
+                  {expiryPillLabel}
                 </span>
               </div>
 
-              <h2 className="mt-2.5 font-editorial text-2xl font-bold tracking-tight text-[#0F2922] dark:text-white">
-                {scan.medicineName}
-              </h2>
-              {scan.genericFormula && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <h2 className="font-editorial text-2xl font-bold tracking-tight text-[#0F2922] dark:text-white">
+                  {activeScan.medicineName}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F9F8F5] px-2.5 py-1 text-[11px] font-bold text-[#0B4B3E] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-300 print:hidden"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>{showUrdu ? "ترمیم / تصدیق" : "Edit / Confirm Name"}</span>
+                </button>
+              </div>
+
+              {activeScan.genericFormula && (
                 <p className="mt-0.5 text-sm font-semibold text-[#047857] dark:text-emerald-400">
-                  {scan.genericFormula}
+                  {activeScan.genericFormula}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-[#475E57] dark:text-emerald-200/75">
                 <span>
-                  EXP: <strong className="text-[#0F2922] dark:text-white">{scan.expiryDate || "Verify on Strip"}</strong>
+                  EXP:{" "}
+                  <strong className="text-[#0F2922] dark:text-white">
+                    {activeScan.expiryDate || "Check Physical Strip"}
+                  </strong>
                 </span>
-                {scan.manufacturer && <span>MFG: {scan.manufacturer}</span>}
-                {scan.batchNumber && <span>BATCH: {scan.batchNumber}</span>}
-                {scan.createdAt && <span>{formatScanDate(scan.createdAt)}</span>}
+                {activeScan.manufacturer && <span>MFG: {activeScan.manufacturer}</span>}
+                {activeScan.batchNumber && <span>BATCH: {activeScan.batchNumber}</span>}
+                {activeScan.createdAt && <span>{formatScanDate(activeScan.createdAt)}</span>}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-3 self-start sm:flex-col sm:items-end">
-            <RadialConfidenceGauge confidence={confidence} />
+            <RadialConfidenceGauge
+              confidence={confidence}
+              caption={primaryStatusBadge.gaugeCaption}
+            />
           </div>
         </div>
+
+        {/* Inline Edit / Confirm Best-Guess Medicine Name Bar */}
+        {showInlineEditBox && (
+          <form
+            onSubmit={handleConfirmMedicineName}
+            className="mt-4 rounded-2xl border border-[#FCD34D] bg-[#FEF3C7]/75 p-3.5 dark:border-amber-700 dark:bg-amber-950/40 print:hidden"
+          >
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <label
+                  htmlFor={`confirm-med-${activeScan._id || "current"}`}
+                  className="block text-xs font-bold text-[#78350F] dark:text-amber-200"
+                >
+                  {confidence < 60
+                    ? showUrdu
+                      ? "تصویر دھندلی ہے — بہترین اندازہ نیچے ہے، اگر غلط ہو تو نام درست کر کے تصدیق کریں:"
+                      : "Photo had low clarity — showing AI best guess. Edit or confirm exact brand name in 1 tap:"
+                    : showUrdu
+                      ? "دوا کا نام درست کریں یا تصدیق کریں:"
+                      : "Edit or confirm medicine brand name:"}
+                </label>
+                <input
+                  id={`confirm-med-${activeScan._id || "current"}`}
+                  type="text"
+                  value={editedName}
+                  disabled={confirmingName}
+                  onChange={(e) => setEditedName(e.target.value)}
+                  placeholder="e.g., Leflox 500mg, Augmentin 625mg, Panadol..."
+                  className="mt-1.5 w-full rounded-xl border border-[#FCD34D] bg-white px-3 py-2 text-sm font-semibold text-[#0F2922] focus:border-[#0B4B3E] focus:outline-none dark:border-amber-700 dark:bg-[#0D2620] dark:text-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={confirmingName || editedName.trim().length < 2}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 self-end rounded-xl bg-[#0B4B3E] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#07352B] disabled:opacity-50 dark:bg-[#10B981] dark:text-[#071A16]"
+              >
+                {confirmingName ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981] dark:text-[#071A16]" />
+                )}
+                <span>{showUrdu ? "تصدیق کریں" : "Confirm & Verify"}</span>
+              </button>
+            </div>
+            {confirmError && (
+              <p className="mt-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                {confirmError}
+              </p>
+            )}
+          </form>
+        )}
 
         {/* Utility Action Strip: Listen, Set Reminder, WhatsApp Share, Print Safety Slip */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden">
           <div className="flex flex-wrap items-center gap-2">
-            <SpeakGuidanceButton scan={scan} />
+            <SpeakGuidanceButton scan={activeScan} />
 
             <button
               type="button"
               onClick={handleSetReminder}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
-                reminderStatus
-                  ? "bg-[#10B981] text-[#07352B]"
-                  : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${reminderStatus
+                ? "bg-[#10B981] text-[#07352B]"
+                : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
+                }`}
             >
               {reminderStatus ? (
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -468,11 +685,10 @@ export default function ScanResultCard({
                 key={tab.id}
                 type="button"
                 onClick={() => handleLangSwitch(tab.id)}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  langMode === tab.id
-                    ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
-                    : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
-                }`}
+                className={`rounded-full px-3 py-1 transition-colors ${langMode === tab.id
+                  ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                  : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -530,7 +746,7 @@ export default function ScanResultCard({
           <strong className="text-[#0F2922] dark:text-white">
             {showUrdu ? "عمومی خوراک: " : "Dosage Guidance: "}
           </strong>
-          {showUrdu ? scan.dosageGuidanceUrdu : scan.dosageGuidanceEnglish}
+          {showUrdu ? activeScan.dosageGuidanceUrdu : activeScan.dosageGuidanceEnglish}
         </p>
       </section>
 
@@ -548,7 +764,7 @@ export default function ScanResultCard({
             {showUrdu ? "بنیادی استعمال (Primary Uses)" : "Primary Uses"}
           </h3>
           <p className="mt-2.5 text-sm leading-relaxed text-[#0F2922] dark:text-emerald-50">
-            {showUrdu ? scan.usesUrdu : scan.usesEnglish}
+            {showUrdu ? activeScan.usesUrdu : activeScan.usesEnglish}
           </p>
         </section>
 
@@ -561,9 +777,8 @@ export default function ScanResultCard({
             {showUrdu ? "ممکنہ ضمنی اثرات (Side Effects)" : "Side Effects"}
           </h3>
           <ul
-            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${
-              showUrdu ? "pr-5" : "pl-5"
-            }`}
+            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${showUrdu ? "pr-5" : "pl-5"
+              }`}
           >
             {(showUrdu ? sideEffectsUr : sideEffectsEn).map((item, idx) => (
               <li key={idx}>{item}</li>
@@ -615,11 +830,10 @@ export default function ScanResultCard({
           )}
 
           <ul
-            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${
-              showUrdu ? "pr-5" : "pl-5"
-            }`}
+            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${showUrdu ? "pr-5" : "pl-5"
+              }`}
           >
-            {(showUrdu ? scan.warningsUrdu : scan.warningsEnglish)?.map((warning, idx) => (
+            {(showUrdu ? activeScan.warningsUrdu : activeScan.warningsEnglish)?.map((warning, idx) => (
               <li key={idx}>{warning}</li>
             ))}
           </ul>
@@ -655,13 +869,13 @@ export default function ScanResultCard({
       <div className="card-apothecary flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div className="flex flex-wrap items-center gap-2.5">
           <label
-            htmlFor={`member-${scan._id || "current"}`}
+            htmlFor={`member-${activeScan._id || "current"}`}
             className="text-xs font-bold text-[#0F2922] dark:text-emerald-200"
           >
             Assign to Family Member:
           </label>
           <select
-            id={`member-${scan._id || "current"}`}
+            id={`member-${activeScan._id || "current"}`}
             value={familyMember}
             disabled={savingCabinet || savedToCabinet}
             onChange={(e) => setFamilyMember(e.target.value)}
@@ -683,11 +897,10 @@ export default function ScanResultCard({
           type="button"
           onClick={handleSaveToCabinet}
           disabled={savingCabinet || savedToCabinet}
-          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${
-            savedToCabinet
-              ? "bg-[#10B981] text-[#07352B]"
-              : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
-          }`}
+          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${savedToCabinet
+            ? "bg-[#10B981] text-[#07352B]"
+            : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
+            }`}
         >
           {savingCabinet ? (
             <>
