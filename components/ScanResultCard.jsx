@@ -21,7 +21,10 @@ import {
 } from "lucide-react";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import {
+  UNCLEAR_MEDICINE_MESSAGE,
   deriveDynamicDailySchedule,
+  isGarbageMedicineText,
+  isUnclearMedicineLabel,
   matchPakistaniMedicineFallback,
   normalizeDailySchedule,
 } from "@/lib/medicineFallback";
@@ -58,15 +61,15 @@ function deriveClinicalExtras(scan) {
     Array.isArray(scan?.sideEffectsEnglish) && scan.sideEffectsEnglish.length > 0
       ? scan.sideEffectsEnglish
       : catalogHit?.sideEffectsEnglish || [
-          "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
-        ];
+        "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
+      ];
 
   const sideEffectsUr =
     Array.isArray(scan?.sideEffectsUrdu) && scan.sideEffectsUrdu.length > 0
       ? scan.sideEffectsUrdu
       : catalogHit?.sideEffectsUrdu || [
-          "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
-        ];
+        "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
+      ];
 
   return { schedule, sideEffectsEn, sideEffectsUr };
 }
@@ -166,13 +169,16 @@ export default function ScanResultCard({
   const isInitialLowConf = initialConf < 60;
 
   const [editOpen, setEditOpen] = useState(false);
-  const [editedName, setEditedName] = useState(
-    () =>
-      String(scan?.medicineName || "")
-        .replace(/^Best Guess:\s*/i, "")
-        .replace(/\s*\(Manual Verification Recommended\)$/i, "")
-        .trim()
-  );
+  const [editedName, setEditedName] = useState(() => {
+    const raw = String(scan?.medicineName || "")
+      .replace(/^Best Guess:\s*/i, "")
+      .replace(/\s*\(Manual Verification Recommended\)$/i, "")
+      .trim();
+    if (isGarbageMedicineText(raw) || isUnclearMedicineLabel(raw)) {
+      return "";
+    }
+    return raw;
+  });
   const [confirmingName, setConfirmingName] = useState(false);
   const [confirmError, setConfirmError] = useState("");
   const [manuallyConfirmed, setManuallyConfirmed] = useState(false);
@@ -396,11 +402,21 @@ export default function ScanResultCard({
     );
   }
 
+  const rawMedicineName = String(activeScan.medicineName || "").trim();
+  const isUnclearOrGarbageName =
+    isGarbageMedicineText(rawMedicineName) ||
+    isUnclearMedicineLabel(rawMedicineName);
+  const safeMedicineName = isGarbageMedicineText(rawMedicineName)
+    ? UNCLEAR_MEDICINE_MESSAGE
+    : rawMedicineName || UNCLEAR_MEDICINE_MESSAGE;
+
   const showUrdu = langMode === "ur";
   const duplicateSalts = interactionResult?.duplicateSalts || [];
   const aiInteractions = interactionResult?.aiInteractions || [];
   const showInlineEditBox =
-    editOpen || (!manuallyConfirmed && (isInitialLowConf || confidence < 60));
+    editOpen ||
+    (!manuallyConfirmed &&
+      (isUnclearOrGarbageName || isInitialLowConf || confidence < 60));
 
   // Coherent primary status pill (never show contradictory Verified + Unverified badges together)
   const isSuspicious = activeScan.authenticityStatus === "suspicious";
@@ -411,7 +427,14 @@ export default function ScanResultCard({
         "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
       gaugeCaption: "Confirmed",
     }
-    : isSuspicious
+    : isUnclearOrGarbageName
+      ? {
+        label: showUrdu ? "تصویر غیر واضح — نام درج کریں" : "IMAGE UNCLEAR — EDIT NAME",
+        classes:
+          "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
+        gaugeCaption: "Enter Name",
+      }
+      : isSuspicious
       ? {
         label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
         classes:
@@ -451,28 +474,28 @@ export default function ScanResultCard({
 
   const traySlots = schedule
     ? [
-        {
-          key: "morning",
-          titleEn: "Morning",
-          titleUr: "صبح",
-          icon: Sun,
-          data: schedule.morning,
-        },
-        {
-          key: "afternoon",
-          titleEn: "Afternoon",
-          titleUr: "دوپہر",
-          icon: SunMedium,
-          data: schedule.afternoon,
-        },
-        {
-          key: "night",
-          titleEn: "Night",
-          titleUr: "رات",
-          icon: Moon,
-          data: schedule.night,
-        },
-      ]
+      {
+        key: "morning",
+        titleEn: "Morning",
+        titleUr: "صبح",
+        icon: Sun,
+        data: schedule.morning,
+      },
+      {
+        key: "afternoon",
+        titleEn: "Afternoon",
+        titleUr: "دوپہر",
+        icon: SunMedium,
+        data: schedule.afternoon,
+      },
+      {
+        key: "night",
+        titleEn: "Night",
+        titleUr: "رات",
+        icon: Moon,
+        data: schedule.night,
+      },
+    ]
     : [];
 
   return (
@@ -518,7 +541,7 @@ export default function ScanResultCard({
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <h2 className="font-editorial text-2xl font-bold tracking-tight text-[#0F2922] dark:text-white">
-                  {activeScan.medicineName}
+                  {safeMedicineName}
                 </h2>
                 <button
                   type="button"
@@ -729,20 +752,18 @@ export default function ScanResultCard({
               return (
                 <div
                   key={key}
-                  className={`rounded-2xl border p-4 transition-all ${
-                    isActiveSlot
-                      ? "pill-tray-well border-[#10B981]/60 bg-[#EAF5F2]/75 ring-1 ring-[#10B981]/30 dark:border-[#10B981]/50 dark:bg-[#0F332B]"
-                      : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-50 dark:border-[#163830] dark:bg-[#071A16]/60"
-                  }`}
+                  className={`rounded-2xl border p-4 transition-all ${isActiveSlot
+                    ? "pill-tray-well border-[#10B981]/60 bg-[#EAF5F2]/75 ring-1 ring-[#10B981]/30 dark:border-[#10B981]/50 dark:bg-[#0F332B]"
+                    : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-50 dark:border-[#163830] dark:bg-[#071A16]/60"
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full shadow-xs ${
-                          isActiveSlot
-                            ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
-                            : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
-                        }`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full shadow-xs ${isActiveSlot
+                          ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
+                          : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
+                          }`}
                       >
                         <SlotIcon className="h-4 w-4" />
                       </div>
@@ -751,11 +772,10 @@ export default function ScanResultCard({
                       </span>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
-                        isActiveSlot
-                          ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
-                          : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                      }`}
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${isActiveSlot
+                        ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                        : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                        }`}
                     >
                       {isActiveSlot ? data?.dose || "1 Dose" : showUrdu ? "نہیں" : "Skip"}
                     </span>

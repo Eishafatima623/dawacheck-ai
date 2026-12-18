@@ -25,11 +25,15 @@ import MedicineAvailability from "@/components/MedicineAvailability";
 import MedicineReminder from "@/components/MedicineReminder";
 import ScanResultCard from "@/components/ScanResultCard";
 import SymptomChecker from "@/components/SymptomChecker";
+import {
+  isGarbageMedicineText,
+  isUnclearMedicineLabel,
+} from "@/lib/medicineFallback";
 import { useDawaLanguage, useDawaReminders } from "@/lib/preferences";
 
 const STRIP_LOADING_STEPS = [
   "Compressing photo...",
-  "High-contrast OCR scan...",
+  "Analyzing with Gemini Vision...",
   "Verifying clinical safety...",
   "Preparing English & Urdu slip...",
 ];
@@ -147,80 +151,6 @@ function compressMedicineImage(file) {
   });
 }
 
-/**
- * Upscales small packaging text up to 1600px, converts to grayscale, and boosts contrast
- * before running browser Tesseract OCR so small foil stamps read reliably.
- */
-function preprocessForOcr(imageUrl) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const maxSide = Math.max(img.width, img.height);
-        const scale =
-          maxSide < 1200
-            ? Math.min(2.2, 1600 / Math.max(1, maxSide))
-            : maxSide > 1600
-              ? 1600 / maxSide
-              : 1;
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(imageUrl);
-          return;
-        }
-
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, w, h);
-        ctx.filter = "grayscale(100%) contrast(155%) brightness(105%)";
-        ctx.drawImage(img, 0, 0, w, h);
-        ctx.filter = "none";
-
-        resolve(canvas.toDataURL("image/png"));
-      } catch {
-        resolve(imageUrl);
-      }
-    };
-    img.onerror = () => resolve(imageUrl);
-    img.src = imageUrl;
-  });
-}
-
-async function runClientOcrWithTimeout(imageSource, timeoutMs = 8000) {
-  if (!imageSource) return "";
-
-  let timeoutId;
-  try {
-    const enhancedDataUrl = await preprocessForOcr(imageSource);
-    const tesseractModule = await import("tesseract.js");
-    const Tesseract = tesseractModule.default || tesseractModule;
-
-    const ocrPromise = Tesseract.recognize(enhancedDataUrl, "eng").then((res) =>
-      String(res?.data?.text || "")
-        .replace(/\r\n/g, "\n")
-        .replace(/[^\S\n]+/g, " ")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
-    );
-
-    const timeoutPromise = new Promise((resolve) => {
-      timeoutId = setTimeout(() => resolve(""), timeoutMs);
-    });
-
-    const text = await Promise.race([ocrPromise, timeoutPromise]);
-    return String(text || "").slice(0, 4500);
-  } catch {
-    return "";
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-  }
-}
-
 export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
@@ -241,7 +171,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const [previewData, setPreviewData] = useState(null);
   const [secondaryData, setSecondaryData] = useState(null);
   const [medicineQuery, setMedicineQuery] = useState("");
-  const [ocrSnippet, setOcrSnippet] = useState("");
   const [error, setError] = useState("");
   const [scanResponse, setScanResponse] = useState(null);
 
@@ -266,7 +195,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
     setError("");
     setScanResponse(null);
-    setOcrSnippet("");
     setCompressing(true);
 
     try {
@@ -293,19 +221,9 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
     setError("");
     setAnalyzing(true);
-    setStepIndex(1); // High-contrast OCR scan
+    setStepIndex(1); // Analyzing with Multimodal Vision
 
     try {
-      const extractedOcr = await runClientOcrWithTimeout(
-        previewData.previewUrl,
-        8000
-      );
-      if (extractedOcr) {
-        setOcrSnippet(extractedOcr);
-      }
-
-      setStepIndex(2); // Verifying clinical safety
-
       const response = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -318,9 +236,10 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
           thumbnailBase64: previewData.thumbnailBase64,
           medicineName: medicineQuery.trim(),
           fileName: previewData.fileName || "",
-          ocrText: extractedOcr,
         }),
       });
+
+      setStepIndex(2); // Verifying clinical safety
 
       const data = await response.json().catch(() => ({}));
 
@@ -349,7 +268,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
     setError("");
     setScanResponse(null);
-    setOcrSnippet("");
     setAnalyzing(true);
     setStepIndex(2);
 
@@ -387,7 +305,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     setSecondaryData(null);
     setScanResponse(null);
     setMedicineQuery("");
-    setOcrSnippet("");
     setError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (cameraInputRef.current) cameraInputRef.current.value = "";
@@ -840,12 +757,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                         : "Clinical verification saved to History"}
                     </span>
                   </p>
-                  {ocrSnippet && (
-                    <p className="font-mono text-[11px] text-[#475E57] dark:text-emerald-200/70">
-                      OCR text captured ({ocrSnippet.slice(0, 52)}
-                      {ocrSnippet.length > 52 ? "..." : ""})
-                    </p>
-                  )}
                 </div>
                 <button
                   type="button"
@@ -884,7 +795,13 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
       {activeTab === "reminders" && (
         <MedicineReminder
           activeLanguage={activeLang}
-          prefillMedicine={scanResponse?.scan?.medicineName || ""}
+          prefillMedicine={
+            scanResponse?.scan?.medicineName &&
+            !isGarbageMedicineText(scanResponse.scan.medicineName) &&
+            !isUnclearMedicineLabel(scanResponse.scan.medicineName)
+              ? scanResponse.scan.medicineName
+              : ""
+          }
         />
       )}
 

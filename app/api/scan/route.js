@@ -7,6 +7,11 @@ import {
   analyzeMedicineImage,
   GeminiAnalysisError,
 } from "@/lib/gemini";
+import {
+  UNCLEAR_MEDICINE_MESSAGE,
+  isGarbageMedicineText,
+  isUnclearMedicineLabel,
+} from "@/lib/medicineFallback";
 import { scanRequestSchema } from "@/lib/validators";
 import Scan from "@/models/Scan";
 
@@ -101,7 +106,12 @@ export async function POST(request) {
       .sort({ createdAt: -1 })
       .lean();
 
-    if (cachedScan && (Number(cachedScan.confidenceScore || 0) >= 50 || !ocrText)) {
+    if (
+      cachedScan &&
+      Number(cachedScan.confidenceScore || 0) >= 60 &&
+      !isGarbageMedicineText(cachedScan.medicineName) &&
+      !isUnclearMedicineLabel(cachedScan.medicineName)
+    ) {
       return NextResponse.json(
         {
           scan: cachedScan,
@@ -165,16 +175,21 @@ export async function POST(request) {
       ocrText: ocrText || "",
     });
 
+    const sanitizedScanName = isGarbageMedicineText(analysis.medicineName)
+      ? UNCLEAR_MEDICINE_MESSAGE
+      : analysis.medicineName;
+    const isCleanUnclear = sanitizedScanName === UNCLEAR_MEDICINE_MESSAGE;
+
     const createdScan = await Scan.create({
       userId: session.userId,
       scanType: "strip",
-      medicineName: analysis.medicineName,
-      genericFormula: analysis.genericFormula,
+      medicineName: sanitizedScanName,
+      genericFormula: isCleanUnclear ? "" : analysis.genericFormula,
       manufacturer: analysis.manufacturer,
       batchNumber: analysis.batchNumber,
       expiryDate: analysis.expiryDate,
       expiryStatus: analysis.expiryStatus,
-      authenticityStatus: analysis.authenticityStatus,
+      authenticityStatus: isCleanUnclear ? "unverified" : analysis.authenticityStatus,
       authenticityNotes: analysis.authenticityNotes,
       usesEnglish: analysis.usesEnglish,
       usesUrdu: analysis.usesUrdu,
@@ -182,10 +197,12 @@ export async function POST(request) {
       dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
       warningsEnglish: analysis.warningsEnglish,
       warningsUrdu: analysis.warningsUrdu,
-      dailySchedule: analysis.dailySchedule || null,
+      dailySchedule: isCleanUnclear ? null : analysis.dailySchedule || null,
       sideEffectsEnglish: analysis.sideEffectsEnglish || [],
       sideEffectsUrdu: analysis.sideEffectsUrdu || [],
-      confidenceScore: Math.round(analysis.confidenceScore),
+      confidenceScore: isCleanUnclear
+        ? Math.min(38, Math.round(analysis.confidenceScore || 38))
+        : Math.round(analysis.confidenceScore),
       imagePreview: thumbnailBase64 || "",
       imageHash,
     });
