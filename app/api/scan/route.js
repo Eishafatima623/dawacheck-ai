@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import {
+  analyzeMedicineByName,
   analyzeMedicineImage,
   analyzePrescriptionImage,
   GeminiAnalysisError,
@@ -67,16 +68,24 @@ export async function POST(request) {
     secondaryImageBase64,
     secondaryMimeType,
     thumbnailBase64,
+    medicineName,
+    fileName,
   } = parsed.data;
 
-  const cleanImageBase64 = stripDataUrlPrefix(imageBase64);
+  const cleanImageBase64 = imageBase64 ? stripDataUrlPrefix(imageBase64) : "";
   const cleanSecondaryBase64 = secondaryImageBase64
     ? stripDataUrlPrefix(secondaryImageBase64)
     : "";
+  const cleanMedicineName = String(medicineName || "").trim();
+  const isNameOnlyLookup =
+    (!cleanImageBase64 || cleanImageBase64.length < 50) &&
+    cleanMedicineName.length >= 2;
 
-  const hashInput = `${scanMode}:${cleanImageBase64}${
-    cleanSecondaryBase64 ? `:front:${cleanSecondaryBase64}` : ""
-  }`;
+  const hashInput = isNameOnlyLookup
+    ? `name:${cleanMedicineName.toLowerCase()}`
+    : `${scanMode}:${cleanImageBase64}${
+        cleanSecondaryBase64 ? `:front:${cleanSecondaryBase64}` : ""
+      }`;
   const imageHash = crypto
     .createHash("sha256")
     .update(hashInput)
@@ -101,6 +110,43 @@ export async function POST(request) {
           cached: true,
         },
         { status: 200 }
+      );
+    }
+
+    if (isNameOnlyLookup) {
+      const analysis = await analyzeMedicineByName({
+        medicineName: cleanMedicineName,
+      });
+
+      const createdScan = await Scan.create({
+        userId: session.userId,
+        scanType: "strip",
+        medicineName: analysis.medicineName,
+        genericFormula: analysis.genericFormula,
+        manufacturer: analysis.manufacturer,
+        batchNumber: analysis.batchNumber,
+        expiryDate: analysis.expiryDate,
+        expiryStatus: analysis.expiryStatus,
+        authenticityStatus: analysis.authenticityStatus,
+        authenticityNotes: analysis.authenticityNotes,
+        usesEnglish: analysis.usesEnglish,
+        usesUrdu: analysis.usesUrdu,
+        dosageGuidanceEnglish: analysis.dosageGuidanceEnglish,
+        dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
+        warningsEnglish: analysis.warningsEnglish,
+        warningsUrdu: analysis.warningsUrdu,
+        confidenceScore: Math.round(analysis.confidenceScore),
+        imagePreview: "",
+        imageHash,
+      });
+
+      return NextResponse.json(
+        {
+          scan: createdScan.toObject(),
+          mode: "strip",
+          cached: false,
+        },
+        { status: 201 }
       );
     }
 
@@ -166,6 +212,8 @@ export async function POST(request) {
       mimeType,
       secondaryImageBase64: cleanSecondaryBase64 || null,
       secondaryMimeType: secondaryMimeType || null,
+      medicineNameHint: cleanMedicineName,
+      fileNameHint: fileName || "",
     });
 
     const createdScan = await Scan.create({

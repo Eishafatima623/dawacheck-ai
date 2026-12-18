@@ -20,10 +20,23 @@ export default function PrescriptionResultCard({
   imagePreview = "",
   sourceScanId = null,
   initialLanguage = "en",
+  activeLanguage = null,
+  onLanguageChange = null,
 }) {
-  const [langMode, setLangMode] = useState(
+  const [localLangMode, setLocalLangMode] = useState(
     initialLanguage === "ur" ? "ur" : "en"
   );
+  const langMode =
+    activeLanguage === "en" || activeLanguage === "ur"
+      ? activeLanguage
+      : localLangMode;
+
+  function handleLangSwitch(next) {
+    setLocalLangMode(next);
+    if (typeof onLanguageChange === "function" && (next === "en" || next === "ur")) {
+      onLanguageChange(next);
+    }
+  }
   const [familyMember, setFamilyMember] = useState("Self");
   const [savingIndex, setSavingIndex] = useState(null);
   const [savedIndices, setSavedIndices] = useState({});
@@ -39,8 +52,8 @@ export default function PrescriptionResultCard({
     Math.min(100, Math.round(Number(prescription.confidenceScore ?? 80)))
   );
 
-  const showEnglish = langMode === "en" || langMode === "both";
-  const showUrdu = langMode === "ur" || langMode === "both";
+  const showEnglish = langMode === "en";
+  const showUrdu = langMode === "ur";
 
   const speakablePrescription = {
     medicineName: prescription.doctorName
@@ -148,13 +161,12 @@ export default function PrescriptionResultCard({
               {[
                 { id: "en", label: "English" },
                 { id: "ur", label: "اردو" },
-                { id: "both", label: "Side-by-Side" },
               ].map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setLangMode(tab.id)}
-                  className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                  onClick={() => handleLangSwitch(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 transition-colors ${
                     langMode === tab.id
                       ? "bg-teal-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"

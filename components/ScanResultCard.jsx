@@ -20,10 +20,39 @@ import {
   getExpiryBadge,
 } from "@/lib/scanFormatters";
 
-export default function ScanResultCard({ scan, initialLanguage = "en" }) {
-  const [langMode, setLangMode] = useState(
+const EXPIRY_LABELS_UR = {
+  safe: "محفوظ",
+  expiring_soon: "جلد ختم ہونے والی",
+  expired: "میعاد ختم",
+  unreadable: "غیر واضح",
+};
+
+const AUTH_LABELS_UR = {
+  looks_authentic: "پیکنگ درست معلوم ہوتی ہے",
+  suspicious: "مشکوک پیکنگ",
+  unverified: "تصدیق طلب",
+};
+
+export default function ScanResultCard({
+  scan,
+  initialLanguage = "en",
+  activeLanguage = null,
+  onLanguageChange = null,
+}) {
+  const [localLangMode, setLocalLangMode] = useState(
     initialLanguage === "ur" ? "ur" : "en"
   );
+  const langMode =
+    activeLanguage === "en" || activeLanguage === "ur"
+      ? activeLanguage
+      : localLangMode;
+
+  function handleLangSwitch(next) {
+    setLocalLangMode(next);
+    if (typeof onLanguageChange === "function" && (next === "en" || next === "ur")) {
+      onLanguageChange(next);
+    }
+  }
   const [familyMember, setFamilyMember] = useState("Self");
   const [savingCabinet, setSavingCabinet] = useState(false);
   const [savedToCabinet, setSavedToCabinet] = useState(false);
@@ -144,10 +173,16 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
     }
   }
 
-  const showEnglish = langMode === "en" || langMode === "both";
-  const showUrdu = langMode === "ur" || langMode === "both";
+  const showEnglish = langMode === "en";
+  const showUrdu = langMode === "ur";
   const duplicateSalts = interactionResult?.duplicateSalts || [];
   const aiInteractions = interactionResult?.aiInteractions || [];
+  const expiryLabel = showUrdu
+    ? EXPIRY_LABELS_UR[scan.expiryStatus] || EXPIRY_LABELS_UR.unreadable
+    : expiryBadge.label;
+  const authLabel = showUrdu
+    ? AUTH_LABELS_UR[scan.authenticityStatus] || AUTH_LABELS_UR.unverified
+    : authBadge.label;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
@@ -169,7 +204,7 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryBadge.classes}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${expiryBadge.dot}`} />
-                  {expiryBadge.label}
+                  {expiryLabel}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${authBadge.classes}`}
@@ -179,7 +214,7 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                   ) : (
                     <ShieldCheck className="h-3.5 w-3.5" />
                   )}
-                  {authBadge.label}
+                  {authLabel}
                 </span>
               </div>
 
@@ -206,13 +241,12 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
               {[
                 { id: "en", label: "English" },
                 { id: "ur", label: "اردو" },
-                { id: "both", label: "Side-by-Side" },
               ].map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setLangMode(tab.id)}
-                  className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                  onClick={() => handleLangSwitch(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 transition-colors ${
                     langMode === tab.id
                       ? "bg-teal-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
@@ -227,46 +261,48 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
         </div>
 
         {/* Metadata Grid */}
-        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl
+          dir={showUrdu ? "rtl" : undefined}
+          className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+        >
           <div className="rounded-xl border border-slate-200/80 bg-white p-3">
             <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Manufacturer
+              {showUrdu ? "کمپنی" : "Manufacturer"}
             </dt>
             <dd className="mt-1 text-sm font-semibold text-slate-900">
-              {scan.manufacturer || "Not visible"}
+              {scan.manufacturer || (showUrdu ? "واضح نہیں" : "Not visible")}
             </dd>
           </div>
           <div className="rounded-xl border border-slate-200/80 bg-white p-3">
             <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Batch #
+              {showUrdu ? "بیچ نمبر" : "Batch #"}
             </dt>
             <dd className="mt-1 font-mono text-sm font-semibold text-slate-900">
-              {scan.batchNumber || "Not visible"}
+              {scan.batchNumber || (showUrdu ? "واضح نہیں" : "Not visible")}
             </dd>
           </div>
           <div className="rounded-xl border border-slate-200/80 bg-white p-3">
             <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Printed Expiry
+              {showUrdu ? "میعادِ استعمال" : "Printed Expiry"}
             </dt>
             <dd className="mt-1 font-mono text-sm font-semibold text-slate-900">
-              {scan.expiryDate || "Unreadable"}
+              {scan.expiryDate || (showUrdu ? "غیر واضح" : "Unreadable")}
             </dd>
           </div>
           <div className="rounded-xl border border-slate-200/80 bg-white p-3">
             <dt className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              <span>AI Confidence</span>
+              <span>{showUrdu ? "اے آئی اعتماد" : "AI Confidence"}</span>
               <span className="font-mono text-slate-800">{confidence}%</span>
             </dt>
             <dd className="mt-2">
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  className={`h-full rounded-full transition-all ${
-                    confidence >= 75
-                      ? "bg-teal-600"
-                      : confidence >= 50
-                        ? "bg-amber-500"
-                        : "bg-red-500"
-                  }`}
+                  className={`h-full rounded-full transition-all ${confidence >= 75
+                    ? "bg-teal-600"
+                    : confidence >= 50
+                      ? "bg-amber-500"
+                      : "bg-red-500"
+                    }`}
                   style={{ width: `${confidence}%` }}
                 />
               </div>
@@ -287,11 +323,10 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
         {/* Cabinet Interaction & Duplicate Salt Checker */}
         {(interactionResult?.checkedCount > 0 || duplicateSalts.length > 0) && (
           <div
-            className={`rounded-xl border p-4 ${
-              duplicateSalts.length > 0 || aiInteractions.length > 0
-                ? "border-red-200 bg-red-50/70"
-                : "border-slate-200 bg-slate-50/80"
-            }`}
+            className={`rounded-xl border p-4 ${duplicateSalts.length > 0 || aiInteractions.length > 0
+              ? "border-red-200 bg-red-50/70"
+              : "border-slate-200 bg-slate-50/80"
+              }`}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
@@ -404,11 +439,7 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
           </div>
         )}
 
-        <div
-          className={`grid gap-5 ${
-            langMode === "both" ? "md:grid-cols-2" : "grid-cols-1"
-          }`}
-        >
+        <div className="grid grid-cols-1 gap-5">
           {showEnglish && (
             <div className="space-y-4 rounded-xl border border-slate-200/90 bg-slate-50/60 p-4">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -440,7 +471,7 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                   <div>
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-800">
                       <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                      Safety Warnings
+                      Safety Warnings &amp; Side-Effect Cautions
                     </h3>
                     <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700">
                       {scan.warningsEnglish.map((warning, idx) => (
@@ -449,6 +480,13 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                     </ul>
                   </div>
                 )}
+
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
+                <p className="font-semibold text-slate-900">Safety Checklist</p>
+                <p className="mt-1">
+                  1. Verify expiry stamp on the physical blister strip. 2. Confirm active salt ({scan.genericFormula || "printed formula"}) against current medicines. 3. Consult a licensed pharmacist if unsure.
+                </p>
+              </div>
             </div>
           )}
 
@@ -488,13 +526,20 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
                     <span>اہم احتیاطی تدابیر</span>
                   </h3>
-                  <ul className="mt-2 list-disc space-y-1.5 pr-5 text-base leading-7 text-slate-800">
+                  <ul className="mt-2 list-disc space-y-1.5 pr-5 text-base leading-8 text-slate-800">
                     {scan.warningsUrdu.map((warning, idx) => (
                       <li key={idx}>{warning}</li>
                     ))}
                   </ul>
                 </div>
               )}
+
+              <div className="rounded-lg border border-teal-200/80 bg-white p-3 text-sm leading-7 text-slate-800">
+                <p className="font-bold text-teal-900">حفاظتی چیک لسٹ</p>
+                <p className="mt-1">
+                  1۔ پٹی پر درج تاریخِ تنسیخ خود چیک کریں۔ 2۔ فعال فارمولا ({scan.genericFormula || "پٹی پر درج فارمولا"}) اپنی دیگر ادویات سے ملا کر دیکھیں۔ 3۔ شک کی صورت میں مستند فارماسسٹ سے مشورہ کریں۔
+                </p>
+              </div>
             </div>
           )}
         </div>
@@ -531,11 +576,10 @@ export default function ScanResultCard({ scan, initialLanguage = "en" }) {
             type="button"
             onClick={handleSaveToCabinet}
             disabled={savingCabinet || savedToCabinet}
-            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-              savedToCabinet
-                ? "bg-emerald-600 text-white"
-                : "bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
-            }`}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${savedToCabinet
+              ? "bg-emerald-600 text-white"
+              : "bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-60"
+              }`}
           >
             {savingCabinet ? (
               <>
