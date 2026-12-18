@@ -33,7 +33,7 @@ const notoNaskhArabic = Noto_Naskh_Arabic({
 export const metadata = {
   title: "DawaCheck — AI Clinical Pharmacy Guard & Family Cabinet",
   description:
-    "Verify medicine strips & prescriptions, inspect packaging cues, screen multi-drug interactions, compare Pakistani generics, and schedule reminders in English & Urdu.",
+    "Verify medicine strips & boxes, check symptoms & OTC guidance, inspect food-drug hints, screen interactions, compare Pakistani generics, and schedule reminders in English & Urdu.",
 };
 
 export default function RootLayout({ children }) {

@@ -5,7 +5,6 @@ import { connectDB } from "@/lib/db";
 import {
   analyzeMedicineByName,
   analyzeMedicineImage,
-  analyzePrescriptionImage,
   GeminiAnalysisError,
 } from "@/lib/gemini";
 import { scanRequestSchema } from "@/lib/validators";
@@ -106,8 +105,7 @@ export async function POST(request) {
       return NextResponse.json(
         {
           scan: cachedScan,
-          mode: cachedScan.scanType || scanMode,
-          prescription: cachedScan.prescriptionData || null,
+          mode: "strip",
           cached: true,
         },
         { status: 200 }
@@ -151,65 +149,6 @@ export async function POST(request) {
             packPricePkr: analysis.packPricePkr || "",
           },
           mode: "strip",
-          cached: false,
-        },
-        { status: 200 }
-      );
-    }
-
-    if (scanMode === "prescription") {
-      const prescription = await analyzePrescriptionImage({
-        imageBase64: cleanImageBase64,
-        mimeType,
-        ocrText: ocrText || "",
-        fileNameHint: fileName || "",
-      });
-
-      const medNames = prescription.medicines.map((m) => m.name).filter(Boolean);
-      const createdScan = await Scan.create({
-        userId: session.userId,
-        scanType: "prescription",
-        medicineName:
-          medNames.length > 0
-            ? `Prescription (${medNames.slice(0, 2).join(", ")}${
-                medNames.length > 2 ? ` +${medNames.length - 2}` : ""
-              })`
-            : "Doctor's Prescription",
-        genericFormula: prescription.medicines
-          .map((m) => m.genericFormula)
-          .filter(Boolean)
-          .join(", "),
-        manufacturer: prescription.doctorName || "",
-        expiryDate: prescription.prescriptionDate || "Prescription Rx",
-        expiryStatus: "safe",
-        authenticityStatus: "unverified",
-        authenticityNotes:
-          "Handwritten or printed prescription extracted for informational reference. Confirm with a licensed pharmacist.",
-        usesEnglish: prescription.summaryEnglish,
-        usesUrdu: prescription.summaryUrdu,
-        dosageGuidanceEnglish:
-          prescription.medicines
-            .map((m) => `${m.name}: ${m.dosage} — ${m.timingEnglish}`)
-            .join(" | ") ||
-          "Follow your prescribing doctor's instructions carefully.",
-        dosageGuidanceUrdu:
-          prescription.medicines
-            .map((m) => `${m.name}: ${m.dosage} — ${m.timingUrdu}`)
-            .join(" | ") ||
-          "اپنے ڈاکٹر کی ہدایت کے مطابق استعمال کریں۔",
-        warningsEnglish: prescription.warningsEnglish,
-        warningsUrdu: prescription.warningsUrdu,
-        confidenceScore: Math.round(prescription.confidenceScore),
-        imagePreview: thumbnailBase64 || "",
-        prescriptionData: prescription,
-        imageHash,
-      });
-
-      return NextResponse.json(
-        {
-          scan: createdScan.toObject(),
-          mode: "prescription",
-          prescription,
           cached: false,
         },
         { status: 200 }

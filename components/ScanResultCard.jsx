@@ -20,7 +20,6 @@ import {
   SunMedium,
 } from "lucide-react";
 import DisclaimerBanner from "@/components/DisclaimerBanner";
-import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import { matchPakistaniMedicineFallback } from "@/lib/medicineFallback";
 import { addQuickMedicineReminder } from "@/lib/preferences";
@@ -87,11 +86,10 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
 
   return (
     <div
-      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${
-        isLow
-          ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
-          : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
-      }`}
+      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${isLow
+        ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
+        : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
+        }`}
     >
       <div className="relative flex h-14 w-14 items-center justify-center">
         <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
@@ -121,21 +119,19 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
           />
         </svg>
         <span
-          className={`absolute font-mono text-xs font-bold ${
-            isLow
-              ? "text-[#78350F] dark:text-amber-200"
-              : "text-[#0B4B3E] dark:text-emerald-300"
-          }`}
+          className={`absolute font-mono text-xs font-bold ${isLow
+            ? "text-[#78350F] dark:text-amber-200"
+            : "text-[#0B4B3E] dark:text-emerald-300"
+            }`}
         >
           {confidence}%
         </span>
       </div>
       <span
-        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
-          isLow
-            ? "text-[#78350F] dark:text-amber-300"
-            : "text-[#047857] dark:text-emerald-400"
-        }`}
+        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${isLow
+          ? "text-[#78350F] dark:text-amber-300"
+          : "text-[#047857] dark:text-emerald-400"
+          }`}
       >
         {caption}
       </span>
@@ -231,26 +227,13 @@ export default function ScanResultCard({
 
   if (!activeScan) return null;
 
-  if (activeScan.scanType === "prescription" && activeScan.prescriptionData) {
-    return (
-      <PrescriptionResultCard
-        prescription={activeScan.prescriptionData}
-        imagePreview={activeScan.imagePreview || ""}
-        sourceScanId={activeScan._id}
-        initialLanguage={initialLanguage}
-        activeLanguage={activeLanguage}
-        onLanguageChange={onLanguageChange}
-      />
-    );
-  }
-
   const expiryBadge = getExpiryBadge(activeScan.expiryStatus);
   const confidence = manuallyConfirmed
     ? 100
     : Math.max(
-        0,
-        Math.min(100, Math.round(Number(activeScan.confidenceScore ?? 88)))
-      );
+      0,
+      Math.min(100, Math.round(Number(activeScan.confidenceScore ?? 88)))
+    );
   const { schedule, sideEffectsEn, sideEffectsUr } = deriveClinicalExtras(activeScan);
 
   async function handleConfirmMedicineName(event) {
@@ -283,8 +266,8 @@ export default function ScanResultCard({
         imagePreview: activeScan.imagePreview || data.scan.imagePreview || "",
         expiryDate:
           activeScan.expiryDate &&
-          activeScan.expiryDate !== "Unreadable" &&
-          activeScan.expiryDate !== "Check Physical Strip"
+            activeScan.expiryDate !== "Unreadable" &&
+            activeScan.expiryDate !== "Check Physical Strip"
             ? activeScan.expiryDate
             : data.scan.expiryDate,
         expiryStatus:
@@ -410,38 +393,38 @@ export default function ScanResultCard({
   const isSuspicious = activeScan.authenticityStatus === "suspicious";
   const primaryStatusBadge = manuallyConfirmed
     ? {
-        label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
-        classes:
-          "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-        gaugeCaption: "Confirmed",
-      }
+      label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
+      classes:
+        "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+      gaugeCaption: "Confirmed",
+    }
     : isSuspicious
       ? {
-          label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
-          classes:
-            "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
-          gaugeCaption: "Inspect Pack",
-        }
+        label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
+        classes:
+          "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
+        gaugeCaption: "Inspect Pack",
+      }
       : confidence >= 70 && activeScan.authenticityStatus === "looks_authentic"
         ? {
-            label: showUrdu ? "مستند شناخت شدہ" : "VERIFIED GENUINE",
-            classes:
-              "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-            gaugeCaption: "DRAP Approved",
-          }
+          label: showUrdu ? "مستند شناخت شدہ" : "VERIFIED GENUINE",
+          classes:
+            "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+          gaugeCaption: "DRAP Approved",
+        }
         : confidence >= 60
           ? {
-              label: showUrdu ? "اے آئی سے شناخت شدہ" : "AI IDENTIFIED",
-              classes:
-                "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-              gaugeCaption: "AI Match",
-            }
+            label: showUrdu ? "اے آئی سے شناخت شدہ" : "AI IDENTIFIED",
+            classes:
+              "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+            gaugeCaption: "AI Match",
+          }
           : {
-              label: showUrdu ? "بہترین اندازہ — تصدیق کریں" : "BEST GUESS — CONFIRM NAME",
-              classes:
-                "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
-              gaugeCaption: "Best Guess",
-            };
+            label: showUrdu ? "بہترین اندازہ — تصدیق کریں" : "BEST GUESS — CONFIRM NAME",
+            classes:
+              "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
+            gaugeCaption: "Best Guess",
+          };
 
   const expiryKnown =
     activeScan.expiryStatus && activeScan.expiryStatus !== "unreadable";
@@ -505,16 +488,14 @@ export default function ScanResultCard({
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                    expiryKnown
-                      ? expiryBadge.classes
-                      : "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200"
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryKnown
+                    ? expiryBadge.classes
+                    : "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200"
+                    }`}
                 >
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      expiryKnown ? expiryBadge.dot : "bg-[#D97706]"
-                    }`}
+                    className={`h-1.5 w-1.5 rounded-full ${expiryKnown ? expiryBadge.dot : "bg-[#D97706]"
+                      }`}
                   />
                   {expiryPillLabel}
                 </span>

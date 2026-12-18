@@ -6,11 +6,10 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
-  FileText,
   FlaskConical,
+  HeartPulse,
   Loader2,
   MapPin,
-  Pill,
   Plus,
   RotateCcw,
   ScanLine,
@@ -24,8 +23,8 @@ import GenericFinder from "@/components/GenericFinder";
 import InteractionChecker from "@/components/InteractionChecker";
 import MedicineAvailability from "@/components/MedicineAvailability";
 import MedicineReminder from "@/components/MedicineReminder";
-import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import ScanResultCard from "@/components/ScanResultCard";
+import SymptomChecker from "@/components/SymptomChecker";
 import { useDawaLanguage, useDawaReminders } from "@/lib/preferences";
 
 const STRIP_LOADING_STEPS = [
@@ -35,15 +34,9 @@ const STRIP_LOADING_STEPS = [
   "Preparing English & Urdu slip...",
 ];
 
-const RX_LOADING_STEPS = [
-  "Compressing photo...",
-  "High-contrast Rx OCR...",
-  "Decoding dosages & timings...",
-  "Preparing English & Urdu slip...",
-];
-
 const WORKSPACE_TABS = [
   { id: "scan", en: "Scan Medicine", ur: "دوا اسکین", icon: ScanLine },
+  { id: "symptoms", en: "Symptom Checker", ur: "علامات چیک کریں", icon: HeartPulse },
   { id: "reminders", en: "Medication Schedule", ur: "اوقات", icon: AlarmClock },
   { id: "interactions", en: "Interactions", ur: "تضاد", icon: ShieldAlert },
   { id: "generics", en: "Generic Substitutes", ur: "متبادل دوا", icon: FlaskConical },
@@ -240,7 +233,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const [reminders] = useDawaReminders();
 
   const [activeTab, setActiveTab] = useState("scan");
-  const [scanMode, setScanMode] = useState("strip"); // "strip" | "prescription"
   const [dragActive, setDragActive] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -253,8 +245,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const [error, setError] = useState("");
   const [scanResponse, setScanResponse] = useState(null);
 
-  const loadingSteps =
-    scanMode === "prescription" ? RX_LOADING_STEPS : STRIP_LOADING_STEPS;
+  const loadingSteps = STRIP_LOADING_STEPS;
 
   useEffect(() => {
     if (!analyzing) return;
@@ -297,15 +288,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     }
   }
 
-  function handleModeChange(nextMode) {
-    if (analyzing || nextMode === scanMode) return;
-    setScanMode(nextMode);
-    setSecondaryData(null);
-    setScanResponse(null);
-    setOcrSnippet("");
-    setError("");
-  }
-
   async function handleAnalyze() {
     if (!previewData || analyzing) return;
 
@@ -328,17 +310,11 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scanMode,
+          scanMode: "strip",
           imageBase64: previewData.imageBase64,
           mimeType: previewData.mimeType,
-          secondaryImageBase64:
-            scanMode === "strip" && secondaryData
-              ? secondaryData.imageBase64
-              : null,
-          secondaryMimeType:
-            scanMode === "strip" && secondaryData
-              ? secondaryData.mimeType
-              : null,
+          secondaryImageBase64: secondaryData ? secondaryData.imageBase64 : null,
+          secondaryMimeType: secondaryData ? secondaryData.mimeType : null,
           thumbnailBase64: previewData.thumbnailBase64,
           medicineName: medicineQuery.trim(),
           fileName: previewData.fileName || "",
@@ -419,9 +395,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     if (secondaryCameraInputRef.current) secondaryCameraInputRef.current.value = "";
   }
 
-  const isPrescriptionResult =
-    scanResponse?.mode === "prescription" ||
-    scanResponse?.scan?.scanType === "prescription";
   const isUrdu = activeLang === "ur";
   const activeRemindersCount = reminders.filter((r) => r.active).length;
 
@@ -429,12 +402,10 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     scanResponse?.scan?.medicineName ||
     medicineQuery.trim() ||
     (previewData?.fileName ? previewData.fileName.replace(/\.[^.]+$/, "") : "Pending Scan");
-  const hudSalt =
-    scanResponse?.scan?.genericFormula ||
-    (scanMode === "prescription" ? "Multi-Drug Rx" : "Auto-Detect");
+  const hudSalt = scanResponse?.scan?.genericFormula || "Auto-Detect";
   const hudPackExp =
     scanResponse?.scan?.expiryDate ||
-    (previewData ? "Ready for OCR" : "Verify EXP");
+    (previewData ? "Ready for Vision" : "Verify EXP");
 
   return (
     <div className="space-y-5">
@@ -482,43 +453,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         <div className="space-y-5">
           {!scanResponse && (
             <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white dark:border-[#163830] dark:bg-[#0D2620]">
-              {/* Mode Sub-Toggle Header */}
-              <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-3.5 dark:border-[#163830] sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div className="grid grid-cols-2 gap-2 sm:inline-flex">
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => handleModeChange("strip")}
-                    className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
-                      scanMode === "strip"
-                        ? "bg-[#0B4B3E] text-white"
-                        : "bg-[#F1F5F3] text-[#475E57] hover:bg-[#EAF5F2] dark:bg-[#071A16] dark:text-emerald-200"
-                    }`}
-                  >
-                    <Pill className="h-3.5 w-3.5 text-[#10B981]" />
-                    <span>{isUrdu ? "دوا کی پٹی / باکس" : "Medicine Strip / Box"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => handleModeChange("prescription")}
-                    className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
-                      scanMode === "prescription"
-                        ? "bg-[#0B4B3E] text-white"
-                        : "bg-[#F1F5F3] text-[#475E57] hover:bg-[#EAF5F2] dark:bg-[#071A16] dark:text-emerald-200"
-                    }`}
-                  >
-                    <FileText className="h-3.5 w-3.5 text-[#10B981]" />
-                    <span>{isUrdu ? "ڈاکٹر کا نسخہ" : "Doctor Prescription"}</span>
-                  </button>
-                </div>
-
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
-                  {isUrdu ? "آف لائن OCR + کلاؤڈ وژن فعال" : "HIGH-CONTRAST OCR + VISION READY"}
-                </span>
-              </div>
-
               <div className="p-4 sm:p-6">
                 {/* 3. Medicine Inspection Viewfinder */}
                 <div
@@ -536,15 +470,11 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                     const droppedFile = e.dataTransfer?.files?.[0];
                     if (droppedFile) processFile(droppedFile, false);
                   }}
-                  className={`grid gap-4 ${
-                    scanMode === "strip" ? "md:grid-cols-12" : "grid-cols-1"
-                  }`}
+                  className="grid gap-4 md:grid-cols-12"
                 >
                   {/* Primary Curved Diagnostic Viewport */}
                   <div
-                    className={`relative overflow-hidden rounded-2xl border-2 p-4 transition-colors ${
-                      scanMode === "strip" ? "md:col-span-8" : "w-full"
-                    } ${
+                    className={`relative overflow-hidden rounded-2xl border-2 p-4 transition-colors md:col-span-8 ${
                       dragActive
                         ? "border-[#10B981] bg-[#0B4B3E]"
                         : "border-[#0B4B3E]/30 bg-[#07352B]"
@@ -593,8 +523,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                         <div className="relative z-10 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B4B3E] text-[#10B981] ring-1 ring-[#10B981]/30">
                           {compressing ? (
                             <Loader2 className="h-6 w-6 animate-spin" />
-                          ) : scanMode === "prescription" ? (
-                            <FileText className="h-6 w-6" />
                           ) : (
                             <ScanLine className="h-6 w-6" />
                           )}
@@ -602,25 +530,17 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                         <h2 className="relative z-10 mt-3 font-editorial text-lg font-bold text-white">
                           {compressing
                             ? "Compressing photo..."
-                            : scanMode === "prescription"
-                              ? isUrdu
-                                ? "ڈاکٹر کا نسخہ اسکین کریں"
-                                : "Scan Handwritten or Printed Prescription"
-                              : isUrdu
-                                ? "دوا کی پٹی یا باکس کی تصویر لیں"
-                                : "Align Medicine Strip or Box Label"}
+                            : isUrdu
+                              ? "دوا کی پٹی یا باکس کی تصویر لیں"
+                              : "Align Medicine Strip or Box Label"}
                         </h2>
                         <p
                           dir={isUrdu ? "rtl" : undefined}
                           className="relative z-10 mt-1 max-w-sm text-xs text-emerald-100/80"
                         >
-                          {scanMode === "prescription"
-                            ? isUrdu
-                              ? "صاف روشنی میں تصویر اپ لوڈ کریں؛ خودکار OCR اور انگریزی/اردو رہنمائی فوری تیار ہوگی۔"
-                              : "Capture clinic Rx slip in bright light for automatic medicine & schedule extraction."
-                            : isUrdu
-                              ? "نام، فارمولا، بیچ اور میعاد کی تاریخ واضح رکھیں۔"
-                              : "Center brand name, active salt, and EXP stamp inside the emerald brackets."}
+                          {isUrdu
+                            ? "نام، فارمولا، بیچ اور میعاد کی تاریخ واضح رکھیں۔"
+                            : "Center brand name, active salt, and EXP stamp inside the emerald brackets."}
                         </p>
 
                         <div className="relative z-10 mt-4 flex flex-wrap justify-center gap-2.5">
@@ -648,8 +568,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                   </div>
 
                   {/* Secondary Slot: Add Tablet / Box Back (Optional) */}
-                  {scanMode === "strip" && (
-                    <div className="md:col-span-4 flex flex-col justify-center rounded-2xl border-2 border-dashed border-[#E2E8F0] bg-[#F1F5F3] p-4 text-center dark:border-[#163830] dark:bg-[#09201B]">
+                  <div className="md:col-span-4 flex flex-col justify-center rounded-2xl border-2 border-dashed border-[#E2E8F0] bg-[#F1F5F3] p-4 text-center dark:border-[#163830] dark:bg-[#09201B]">
                       {secondaryData ? (
                         <div className="relative">
                           <div className="mb-2 flex items-center justify-between">
@@ -709,7 +628,6 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                         </div>
                       )}
                     </div>
-                  )}
                 </div>
 
                 {/* Connected 3-Column Clinical HUD Strip */}
@@ -757,13 +675,9 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                       <>
                         <ShieldCheck className="h-4 w-4 text-[#10B981] dark:text-[#071A16]" />
                         <span>
-                          {scanMode === "prescription"
-                            ? isUrdu
-                              ? "نسخہ پڑھیں اور محفوظ بنائیں"
-                              : "DECODE PRESCRIPTION & DRUG SAFETY"
-                            : isUrdu
-                              ? "دوا اور حفاظت کی تصدیق کریں"
-                              : "VERIFY MEDICINE & DRUG SAFETY"}
+                          {isUrdu
+                            ? "دوا اور حفاظت کی تصدیق کریں"
+                            : "VERIFY MEDICINE & DRUG SAFETY"}
                         </span>
                       </>
                     )}
@@ -787,7 +701,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                         placeholder={
                           isUrdu
                             ? "یا براہِ راست دوا کا نام لکھیں (مثلاً Diabetrol, Panadol, Risek)..."
-                            : "Or type medicine / Rx name directly (e.g., Diabetrol, Panadol, Augmentin)..."
+                            : "Or type medicine name directly (e.g., Diabetrol, Panadol, Augmentin)..."
                         }
                         className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-3 text-sm text-[#0F2922] placeholder:text-[#475E57]/70 focus:border-[#0B4B3E] focus:outline-none dark:border-[#163830] dark:bg-[#0D2620] dark:text-white"
                       />
@@ -923,9 +837,7 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                     <span>
                       {scanResponse.cached
                         ? "Loaded instantly from SHA-256 Clinical Cache"
-                        : isPrescriptionResult
-                          ? "Prescription schedule decoded and saved"
-                          : "Clinical verification saved to History"}
+                        : "Clinical verification saved to History"}
                     </span>
                   </p>
                   {ocrSnippet && (
@@ -941,43 +853,31 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                   className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-bold text-[#0B4B3E] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0D2620] dark:text-emerald-200"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>
-                    {isPrescriptionResult
-                      ? "Scan Another Prescription"
-                      : "Scan Another Medicine"}
-                  </span>
+                  <span>Scan Another Medicine</span>
                 </button>
               </div>
 
-              {isPrescriptionResult ? (
-                <PrescriptionResultCard
-                  prescription={
-                    scanResponse.prescription || scanResponse.scan?.prescriptionData
-                  }
-                  imagePreview={scanResponse.scan?.imagePreview || ""}
-                  sourceScanId={scanResponse.scan?._id}
-                  initialLanguage={activeLang}
-                  activeLanguage={activeLang}
-                  onLanguageChange={handleLanguageSelect}
-                />
-              ) : (
-                <ScanResultCard
-                  key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
-                  scan={scanResponse.scan}
-                  initialLanguage={activeLang}
-                  activeLanguage={activeLang}
-                  onLanguageChange={handleLanguageSelect}
-                  onOpenReminders={() => setActiveTab("reminders")}
-                  onScanUpdated={(nextScan) =>
-                    setScanResponse((prev) =>
-                      prev ? { ...prev, scan: nextScan } : prev
-                    )
-                  }
-                />
-              )}
+              <ScanResultCard
+                key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
+                scan={scanResponse.scan}
+                initialLanguage={activeLang}
+                activeLanguage={activeLang}
+                onLanguageChange={handleLanguageSelect}
+                onOpenReminders={() => setActiveTab("reminders")}
+                onScanUpdated={(nextScan) =>
+                  setScanResponse((prev) =>
+                    prev ? { ...prev, scan: nextScan } : prev
+                  )
+                }
+              />
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 2: Symptom Checker */}
+      {activeTab === "symptoms" && (
+        <SymptomChecker activeLanguage={activeLang} />
       )}
 
       {/* TAB 2: Medication Schedule */}

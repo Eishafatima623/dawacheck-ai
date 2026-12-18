@@ -4,7 +4,7 @@
 **Repository:** [https://github.com/Eishafatima623/dawacheck-ai](https://github.com/Eishafatima623/dawacheck-ai)  
 **Live Demo:** [https://dawacheck-ai.vercel.app](https://dawacheck-ai.vercel.app)
 
-> **One-Line Pitch:** Photograph any medicine strip or prescription, run instant Vision + Tesseract OCR verification with English & RTL Urdu guidance, check multi-drug interactions, find Pakistani generic alternatives, track scheduled dose reminders, and verify local pharmacy availability.
+> **One-Line Pitch:** Photograph any medicine strip or box to verify brand names, active salts, and expiry status with English & RTL Urdu guidance, check symptoms & food-drug interactions, compare Pakistani generics, schedule reminders, and inspect pharmacy availability.
 
 ---
 
@@ -16,11 +16,14 @@ In many households, blister strips are separated from outer cartons, leaving fam
 
 ## Key Features & Clinical Modules
 
-1. **Dual-Side Strip & Prescription Scanner (`/scan` -> `Scan & Verify`):**
-   - Fast client-side `<canvas>` JPEG compression (`1024px @ 0.75` stepping down to `<= 320 KB`) plus quick medicine-name lookup and sample scans.
-   - Multi-tier AI Vision & Failover Cascade: fast Gemini models (`gemini-3.8-flash` -> `gemini-2.5-flash` -> `gemini-2.5-flash-lite`) with `8s` timeouts -> Groq vision/text (`meta-llama/llama-4-scout-17b-16e-instruct`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) -> deterministic Pakistani reference & prescription OCR fallback (`lib/medicineFallback.js`).
-   - **Client-Side `tesseract.js` OCR Fallback:** Extracts printed strip text in the browser (`6000ms` timeout guard) and passes `ocrText` to Groq and the local matcher whenever live vision is rate-limited or unavailable.
-   - **2x2 Clinical Bento Result Card:** Shows manufacturer, batch code, expiry status, AI confidence, **1-Tap Set Reminder**, **Share on WhatsApp**, **Print Safety Card**, `SpeakGuidanceButton`, and **Save to Family Cabinet**.
+1. **Dual-Side Strip & Box Scanner (`/scan` -> `Scan Medicine`):**
+   - Client-side `<canvas>` resizing (`1600px` max side) + contrast/sharpen preprocessing and quick medicine-name lookup.
+   - Multimodal Gemini 2.5 Flash Vision (`x-goog-api-key` header) -> `gemini-2.5-flash-lite` -> `gemini-3.8-flash` -> Groq Vision (`meta-llama/llama-4-scout-17b-16e-instruct`), plus `tesseract.js` OCR and a 62-medicine Pakistani fallback DB (`lib/medicineCatalog.js`).
+   - **Bento Result Card:** Shows Daily Pill Compartment Schedule (`Morning`, `Afternoon`, `Night`), radial confidence gauge, inline **Edit / Confirm Name** when clarity is low, **1-Tap Set Reminder**, **Share on WhatsApp**, **Print Safety Slip**, `SpeakGuidanceButton`, and **Save to Family Cabinet**.
+
+2. **AI Symptom & OTC Guidance Checker (`SymptomChecker.jsx` + `POST /api/symptoms`):**
+   - Accepts English, Roman Urdu (`"bukhar aur sar dard"`, `"acidity after meal"`), or Urdu symptoms plus quick chips (`Fever`, `Headache`, `Cold / Flu`, `Acidity`, `Cough`, `Body Pain`, `Nausea`).
+   - Returns bilingual possible causes, safe Pakistani OTC reference options, **Food & Drug Interaction hints**, home care steps, urgent red flags, and TTS playback (`SpeakGuidanceButton`).
 
 2. **Medicine Reminders (`MedicineReminder.jsx`):**
    - Persists schedules in `localStorage` (`"dawacheck_reminders"`) with create, active/paused toggle, **Mark Taken Today**, and delete controls.
@@ -71,9 +74,10 @@ dawacheck-ai/
 │   │   ├── dashboard/             # Dashboard metrics & recent scans
 │   │   ├── generics/              # POST generic brand equivalence finder
 │   │   ├── interactions/          # POST 2-4 medicine clinical interaction checker
-│   │   ├── scan/                  # Vision + OCR fallback analyzer + SHA-256 cache
+│   │   ├── scan/                  # Multimodal Vision + OCR strip analyzer
 │   │   ├── scans/                 # Archive filter/delete handlers
-│   │   └── settings/              # Profile, language & password update
+│   │   ├── settings/              # Profile, language & password update
+│   │   └── symptoms/              # POST bilingual symptom & OTC guidance checker
 │   ├── cabinet/                   # Family Medicine Cabinet & /cabinet/print
 │   ├── dashboard/                 # Family Safety Dashboard
 │   ├── history/                   # Scan Archive UI
