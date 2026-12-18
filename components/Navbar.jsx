@@ -141,7 +141,7 @@ export default function Navbar({ user = null }) {
                 DawaCheck
               </span>
               <span className="truncate text-[10px] font-bold uppercase tracking-wider text-[#475E57] dark:text-emerald-200/75">
-                AI CLINICAL PHARMACY • <span lang="ur">دوا چیک - فیملی گارڈ</span>
+                AI Pharmacy
               </span>
             </div>
           </Link>
@@ -189,7 +189,7 @@ export default function Navbar({ user = null }) {
                 DawaCheck
               </span>
               <span className="truncate text-[10px] font-bold uppercase tracking-wider text-[#475E57] dark:text-emerald-200/75">
-                AI CLINICAL PHARMACY • <span lang="ur">دوا چیک - فیملی گارڈ</span>
+                AI Pharmacy
               </span>
             </div>
           </Link>

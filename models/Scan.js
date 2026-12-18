@@ -88,12 +88,26 @@ const scanSchema = new mongoose.Schema(
     },
     scanType: {
       type: String,
-      enum: ["strip", "prescription"],
+      enum: ["strip"],
       default: "strip",
     },
-    prescriptionData: {
-      type: mongoose.Schema.Types.Mixed,
-      default: null,
+    brandName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    unreadable: {
+      type: Boolean,
+      default: false,
+    },
+    drugClass: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    genericAlternatives: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
     },
     dailySchedule: {
       type: mongoose.Schema.Types.Mixed,

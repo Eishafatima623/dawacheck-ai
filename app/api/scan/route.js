@@ -73,8 +73,6 @@ export async function POST(request) {
     secondaryMimeType,
     thumbnailBase64,
     medicineName,
-    fileName,
-    ocrText,
   } = parsed.data;
 
   const cleanImageBase64 = imageBase64 ? stripDataUrlPrefix(imageBase64) : "";
@@ -130,8 +128,12 @@ export async function POST(request) {
       const createdScan = await Scan.create({
         userId: session.userId,
         scanType: "strip",
+        brandName: analysis.brandName || analysis.medicineName,
+        unreadable: Boolean(analysis.unreadable),
         medicineName: analysis.medicineName,
         genericFormula: analysis.genericFormula,
+        drugClass: analysis.drugClass || "",
+        genericAlternatives: analysis.genericAlternatives || [],
         manufacturer: analysis.manufacturer,
         batchNumber: analysis.batchNumber,
         expiryDate: analysis.expiryDate,
@@ -171,20 +173,23 @@ export async function POST(request) {
       secondaryImageBase64: cleanSecondaryBase64 || null,
       secondaryMimeType: secondaryMimeType || null,
       medicineNameHint: cleanMedicineName,
-      fileNameHint: fileName || "",
-      ocrText: ocrText || "",
     });
 
     const sanitizedScanName = isGarbageMedicineText(analysis.medicineName)
       ? UNCLEAR_MEDICINE_MESSAGE
       : analysis.medicineName;
-    const isCleanUnclear = sanitizedScanName === UNCLEAR_MEDICINE_MESSAGE;
+    const isCleanUnclear =
+      Boolean(analysis.unreadable) || sanitizedScanName === UNCLEAR_MEDICINE_MESSAGE;
 
     const createdScan = await Scan.create({
       userId: session.userId,
       scanType: "strip",
+      brandName: isCleanUnclear ? "" : analysis.brandName || sanitizedScanName,
+      unreadable: isCleanUnclear,
       medicineName: sanitizedScanName,
       genericFormula: isCleanUnclear ? "" : analysis.genericFormula,
+      drugClass: isCleanUnclear ? "" : analysis.drugClass || "",
+      genericAlternatives: isCleanUnclear ? [] : analysis.genericAlternatives || [],
       manufacturer: analysis.manufacturer,
       batchNumber: analysis.batchNumber,
       expiryDate: analysis.expiryDate,

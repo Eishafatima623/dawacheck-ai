@@ -21,8 +21,10 @@ import {
 } from "lucide-react";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import {
-  UNCLEAR_MEDICINE_MESSAGE,
+  UNCLEAR_MESSAGE_EN,
+  UNCLEAR_MESSAGE_UR,
   deriveDynamicDailySchedule,
+  findGenericEquivalentsLocally,
   isGarbageMedicineText,
   isUnclearMedicineLabel,
   matchPakistaniMedicineFallback,
@@ -71,7 +73,29 @@ function deriveClinicalExtras(scan) {
         "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
       ];
 
-  return { schedule, sideEffectsEn, sideEffectsUr };
+  const genericProfile =
+    catalogHit?.genericAlternatives?.length
+      ? null
+      : findGenericEquivalentsLocally(
+          scan?.genericFormula || scan?.medicineName || ""
+        );
+
+  const drugClass =
+    String(scan?.drugClass || "").trim() ||
+    catalogHit?.drugClass ||
+    genericProfile?.therapeuticClass ||
+    "";
+
+  const genericAlternatives =
+    Array.isArray(scan?.genericAlternatives) && scan.genericAlternatives.length > 0
+      ? scan.genericAlternatives
+      : catalogHit?.genericAlternatives?.length
+        ? catalogHit.genericAlternatives
+        : genericProfile?.alternatives?.length
+          ? genericProfile.alternatives.slice(0, 4)
+          : [];
+
+  return { schedule, sideEffectsEn, sideEffectsUr, drugClass, genericAlternatives };
 }
 
 function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
@@ -170,6 +194,7 @@ export default function ScanResultCard({
 
   const [editOpen, setEditOpen] = useState(false);
   const [editedName, setEditedName] = useState(() => {
+    if (scan?.unreadable) return "";
     const raw = String(scan?.medicineName || "")
       .replace(/^Best Guess:\s*/i, "")
       .replace(/\s*\(Manual Verification Recommended\)$/i, "")
@@ -194,7 +219,7 @@ export default function ScanResultCard({
   const [interactionError, setInteractionError] = useState("");
 
   useEffect(() => {
-    if (!activeScan || activeScan.scanType === "prescription") {
+    if (!activeScan || activeScan.unreadable) {
       return;
     }
 
@@ -235,7 +260,8 @@ export default function ScanResultCard({
       0,
       Math.min(100, Math.round(Number(activeScan.confidenceScore ?? 88)))
     );
-  const { schedule, sideEffectsEn, sideEffectsUr } = deriveClinicalExtras(activeScan);
+  const { schedule, sideEffectsEn, sideEffectsUr, drugClass, genericAlternatives } =
+    deriveClinicalExtras(activeScan);
 
   async function handleConfirmMedicineName(event) {
     event.preventDefault();
@@ -402,15 +428,18 @@ export default function ScanResultCard({
     );
   }
 
+  const showUrdu = langMode === "ur";
   const rawMedicineName = String(activeScan.medicineName || "").trim();
   const isUnclearOrGarbageName =
+    Boolean(activeScan.unreadable) ||
     isGarbageMedicineText(rawMedicineName) ||
     isUnclearMedicineLabel(rawMedicineName);
-  const safeMedicineName = isGarbageMedicineText(rawMedicineName)
-    ? UNCLEAR_MEDICINE_MESSAGE
-    : rawMedicineName || UNCLEAR_MEDICINE_MESSAGE;
+  const safeMedicineName = isUnclearOrGarbageName
+    ? showUrdu
+      ? UNCLEAR_MESSAGE_UR
+      : UNCLEAR_MESSAGE_EN
+    : rawMedicineName;
 
-  const showUrdu = langMode === "ur";
   const duplicateSalts = interactionResult?.duplicateSalts || [];
   const aiInteractions = interactionResult?.aiInteractions || [];
   const showInlineEditBox =
@@ -540,7 +569,13 @@ export default function ScanResultCard({
               </div>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <h2 className="font-editorial text-2xl font-bold tracking-tight text-[#0F2922] dark:text-white">
+                <h2
+                  dir={isUnclearOrGarbageName && showUrdu ? "rtl" : undefined}
+                  className={`font-editorial font-bold tracking-tight text-[#0F2922] dark:text-white ${
+                    isUnclearOrGarbageName ? "text-lg leading-snug" : "text-2xl"
+                  }`}
+                >
+                  {activeScan.medicineName}
                   {safeMedicineName}
                 </h2>
                 <button
@@ -553,10 +588,19 @@ export default function ScanResultCard({
                 </button>
               </div>
 
-              {activeScan.genericFormula && (
-                <p className="mt-0.5 text-sm font-semibold text-[#047857] dark:text-emerald-400">
-                  {activeScan.genericFormula}
-                </p>
+              {(activeScan.genericFormula || drugClass) && (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {activeScan.genericFormula && (
+                    <p className="text-sm font-semibold text-[#047857] dark:text-emerald-400">
+                      {activeScan.genericFormula}
+                    </p>
+                  )}
+                  {drugClass && (
+                    <span className="rounded-full bg-[#EAF5F2] px-2.5 py-0.5 text-[11px] font-bold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300">
+                      {drugClass}
+                    </span>
+                  )}
+                </div>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-[#475E57] dark:text-emerald-200/75">
                 <span>
@@ -777,7 +821,13 @@ export default function ScanResultCard({
                         : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                         }`}
                     >
-                      {isActiveSlot ? data?.dose || "1 Dose" : showUrdu ? "نہیں" : "Skip"}
+                      {isActiveSlot
+                        ? showUrdu
+                          ? data?.doseUr || data?.dose || "1 خوراک"
+                          : data?.doseEn || data?.dose || "1 Dose"
+                        : showUrdu
+                          ? "نہیں"
+                          : "Skip"}
                     </span>
                   </div>
                   <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
@@ -839,7 +889,48 @@ export default function ScanResultCard({
           </ul>
         </section>
 
-        {/* Card 3 (Full Width): Amber-Bordered Drug Interactions & Precautions */}
+        {/* Card 3 (Full Width): Generic Alternatives in Pakistan */}
+        {genericAlternatives.length > 0 && !isUnclearOrGarbageName && (
+          <section className="card-apothecary md:col-span-2 rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+              {showUrdu ? "پاکستانی متبادل برانڈز" : "Pakistani Generic Equivalents"}
+            </p>
+            <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+              {showUrdu ? "متبادل دوائیں (Generic Alternatives)" : "Generic Alternatives"}
+            </h3>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {genericAlternatives.map((alt, idx) => {
+                const label =
+                  typeof alt === "string"
+                    ? alt
+                    : alt?.brandName || "Alternative Brand";
+                const meta =
+                  typeof alt === "string"
+                    ? ""
+                    : [alt?.manufacturer, alt?.strength, alt?.packPricePkr]
+                        .filter(Boolean)
+                        .join(" • ");
+                return (
+                  <div
+                    key={`${label}-${idx}`}
+                    className="rounded-2xl border border-[#E2E8F0] bg-[#F9F8F5] px-3.5 py-2.5 dark:border-[#163830] dark:bg-[#071A16]"
+                  >
+                    <p className="text-xs font-bold text-[#0B4B3E] dark:text-emerald-300">
+                      {label}
+                    </p>
+                    {meta && (
+                      <p className="mt-0.5 text-[11px] text-[#475E57] dark:text-emerald-200/75">
+                        {meta}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Card 4 (Full Width): Amber-Bordered Drug Interactions & Precautions */}
         <section className="card-apothecary md:col-span-2 rounded-3xl border-2 border-[#FCD34D] bg-[#FEF3C7] p-5 text-[#78350F] dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
