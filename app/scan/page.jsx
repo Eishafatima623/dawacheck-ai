@@ -2,14 +2,14 @@ import ProtectedView from "@/components/ProtectedView";
 import ScanWorkspace from "@/components/ScanWorkspace";
 
 export const metadata = {
-  title: "Scan Medicine Strip — DawaCheck",
+  title: "Clinical Medicine Safety Hub — DawaCheck",
 };
 
 export default function ScanPage() {
   return (
     <ProtectedView
-      title="Scan Medicine Strip"
-      subtitle="Upload or photograph a blister strip to extract active ingredients, expiry date, packaging cues, and bilingual English/Urdu guidance."
+      title="DawaCheck Clinical Hub"
+      subtitle="Verify strips with Vision + OCR, manage dose reminders, screen drug interactions, find Pakistani generic alternatives, and check pharmacy availability."
       loginRedirect="/login?next=/scan"
     >
       {(session) => (

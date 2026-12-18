@@ -1,62 +1,61 @@
-# DawaCheck — AI-Powered Medicine Strip Verification & Family Health Cabinet
+# DawaCheck AI — Clinical Medicine Verification & Family Safety Platform
 
 **Author:** Eisha Fatima (SAP ID: `70177780`)  
 **Repository:** [https://github.com/Eishafatima623/dawacheck-ai](https://github.com/Eishafatima623/dawacheck-ai)  
 **Live Demo:** [https://dawacheck-ai.vercel.app](https://dawacheck-ai.vercel.app)
 
-> **One-Line Pitch:** Photograph any medicine strip or blister pack to instantly verify active ingredients, check expiry status, inspect packaging cues, read guidance in English & Urdu, and organize your household's Family Medicine Cabinet.
+> **One-Line Pitch:** Photograph any medicine strip or prescription, run instant Vision + Tesseract OCR verification with English & RTL Urdu guidance, check multi-drug interactions, find Pakistani generic alternatives, track scheduled dose reminders, and verify local pharmacy availability.
 
 ---
 
 ## Problem Statement
 
-In many households, medicine strips are separated from their outer cartons, leaving families and elderly parents squinting at tiny batch codes, worn-out expiry dates, and unfamiliar brand names. People frequently struggle to verify:
-1. Whether a leftover tablet strip is still safe, expiring soon, or already expired.
-2. What the active generic salt and common purpose of a brand-name medicine are.
-3. Whether print alignment, foil embossing, or stamping looks consistent or needs extra pharmacist verification.
-4. Which medicines are already stored at home across parents, children, and first-aid kits.
-
-DawaCheck solves this with a structured multimodal Gemini Vision pipeline paired with persistent MongoDB storage and a bilingual English/Urdu family workspace.
+In many households, blister strips are separated from outer cartons, leaving families and elderly parents struggling to read faded batch numbers, expiry dates, and unfamiliar medicine names—or determine safe drug combinations and affordable generic equivalents. DawaCheck AI provides an accessible, resilient, bilingual clinical toolkit tailored for families in Pakistan.
 
 ---
 
-## Key Features
+## Key Features & Clinical Modules
 
-- **Gemini 3.8 Flash Vision OCR & Dual-Side Strip Verification:** Rejects non-medicine photos cleanly without hallucinating, supports optional front/blister + back/label dual-side cross-checking, and extracts brand name, generic salt, manufacturer, batch number, and printed expiry date.
-- **Doctor's Prescription Reader (`نسخہ / Prescription`):** Extracts prescribed medicines, generic salts, dosages, duration, and bilingual English/Urdu timing schedules from handwritten or printed Rx photos.
-- **Bilingual English + Urdu (اردو) Guidance & Voice Read-Aloud:** Generates plain-language common uses, general dosage references, and safety warnings in English and natural RTL Urdu script, with a side-by-side comparison toggle and zero-quota browser `speechSynthesis` playback (`Listen (English)` / `اردو میں سنیں`).
-- **Family Cabinet Drug Interaction & Duplicate Salt Checker:** Detects overlapping active ingredients/salts locally (zero quota) and runs optional AI drug-to-drug interaction screening via `/api/cabinet/interactions` with bilingual warnings.
-- **Expiry, Low-Stock Alerts & Printable Doctor Summary:** Classifies expiry (`safe`, `expiring_soon`, `expired`, `unreadable`), flags low stock (`<= 2` strips) on `/dashboard` and `/cabinet`, and generates a one-click printable/PDF Doctor Visit Summary (`/cabinet/print`).
-- **Personal Scan History & SHA-256 Caching:** Searchable verification archive (`/history`) with compressed thumbnail previews, multi-key Gemini failover, and SHA-256 duplicate-scan caching.
-- **Family Medicine Cabinet & Secure Auth:** Full CRUD workspace (`/cabinet`) organized by family member (`Self`, `Parents`, `Children`, `Other`), plus registration, login, logout, and settings (`/settings`) using Zod, `bcryptjs` (cost 10), and signed `httpOnly` JWT cookies (`jose`).
+1. **Dual-Side Strip & Prescription Scanner (`/scan` -> `Scan & Verify`):**
+   - Fast client-side `<canvas>` JPEG compression (`1024px @ 0.75` stepping down to `<= 320 KB`) plus quick medicine-name lookup and sample scans.
+   - Multi-tier AI Vision & Failover Cascade: fast Gemini models (`gemini-2.5-flash` -> `gemini-2.5-flash-lite` -> `gemini-2.0-flash`) with `8s` timeouts -> Groq vision/text (`meta-llama/llama-4-scout-17b-16e-instruct`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) -> deterministic Pakistani reference fallback (`lib/medicineFallback.js`).
+   - **Client-Side `tesseract.js` OCR Fallback:** Extracts printed strip text in the browser (`6000ms` timeout guard) and passes `ocrText` to Groq and the local matcher whenever live vision is rate-limited or unavailable.
+   - **2x2 Clinical Bento Result Card:** Shows manufacturer, batch code, expiry status, AI confidence, **1-Tap Set Reminder**, **Share on WhatsApp**, **Print Safety Card**, `SpeakGuidanceButton`, and **Save to Family Cabinet**.
+
+2. **Medicine Reminders (`MedicineReminder.jsx`):**
+   - Persists schedules in `localStorage` (`"dawacheck_reminders"`) with create, active/paused toggle, **Mark Taken Today**, and delete controls.
+   - Supports dosage, time slot (`Morning / صبح`, `Afternoon / دوپہر`, `Night / رات`), meal timing (`Before Meal / کھانے سے پہلے`, `After Meal / کھانے کے بعد`), custom `HH:MM` time, browser `Notification` alerts, in-app due-dose banner, and Web Audio chime.
+
+3. **Multi-Medicine Drug Interaction Checker (`InteractionChecker.jsx` + `POST /api/interactions`):**
+   - Screens 2 to 4 medicines simultaneously (including 1-tap Pakistani sample pairs like `Risek + Clopidogrel`, `Panadol + Ponstan`, `Brufen + Augmentin`, `Diabetrol + Panadol`).
+   - Returns overall severity (`Safe`, `Moderate Caution`, `High Risk / Avoid`), duplicate-salt warnings, and pair-by-pair explanations in **English** & **Urdu (`dir="rtl"`)**.
+
+4. **Pakistani Generic Medicine Finder (`GenericFinder.jsx` + `POST /api/generics`):**
+   - Search by Pakistani brand (`Augmentin 625mg`, `Risek 40mg`, `Panadol`, `Diabetrol`, `Brufen`, `Flagyl`, `Rigix`, `Lipitor`) or generic salt (`Amoxicillin + Clavulanic Acid`, `Omeprazole`, `Paracetamol`, `Metformin`).
+   - Returns reference brand details, 3–4 Pakistani DRAP-equivalent alternatives with estimated PKR pack prices, therapeutic class, and bilingual bioequivalence guidance.
+
+5. **Medicine Availability Finder (`MedicineAvailability.jsx`):**
+   - City-scoped lookup (`Lahore`, `Okara`, `Islamabad`, `Karachi`, `Rawalpindi`, `Faisalabad`) showing stock status (`In Stock`, `Limited Stock`, `Prescription Required`), PKR retail price estimates, storage/cold-chain instructions (`2°C–8°C`), 1-tap search links for **Dvago**, **Dawaai.pk**, and **Servaid**, plus **Find Pharmacies Near Me** Google Maps search.
+
+6. **Obsidian-Teal Clinical Bento UI, Dark/Light Mode & Instant `English | اردو` RTL Toggle:**
+   - Top Obsidian-Teal header (`#062825`) with persistent `English | اردو` (`"dawacheck_lang"`) and Dark/Light theme (`"dawacheck_theme"`) toggles, switching every tab and result card immediately on the client without re-running API calls.
+
+7. **Family Health Cabinet, History & Secure Auth (`/dashboard`, `/cabinet`, `/cabinet/print`, `/history`, `/settings`):**
+   - MongoDB + Mongoose storage with SHA-256 duplicate scan caching, expiry/low-stock alerts, printable Doctor Visit Summary, and `jose` HS256 `httpOnly` cookie authentication (`bcryptjs`).
 
 ---
 
-## Full-Stack Architecture & Tech Stack
+## Full-Stack Tech Stack
 
 | Layer | Technology |
 | :--- | :--- |
-| **Framework** | Next.js 16 (App Router, JavaScript, Turbopack) |
-| **Styling & Icons** | Tailwind CSS v4, `lucide-react` |
-| **Database & ODM** | MongoDB Atlas + Mongoose (serverless cached connection in `lib/db.js`) |
-| **Authentication** | `jose` (HS256 signed JWT in `httpOnly` cookies) + `bcryptjs` (cost 10) |
-| **Validation** | `zod` request & Gemini JSON output validation |
-| **AI Vision Engine** | Google Gemini Vision REST API (`gemini-3.8-flash`) |
-
-### Request Flow
-
-```text
-Browser (Compressed Canvas JPEG + Preview)
-   │
-   ▼  HTTPS + httpOnly JWT Cookie (guarded by proxy.js + getServerSession)
-Next.js Route Handlers (/app/api/*)
-   ├── /api/auth/*      ──► Zod + bcryptjs + jose cookie + User collection
-   ├── /api/scan        ──► Gemini Vision REST API ──► Zod validation ──► Scan collection
-   ├── /api/scans/*     ──► Search / Filter / Delete user-owned Scan records
-   ├── /api/dashboard   ──► Aggregated user metrics & latest 5 scans
-   ├── /api/cabinet/*   ──► Family Medicine Cabinet CRUD & drug interaction checker
-   └── /api/settings    ──► Profile, preferredLanguage (en/ur), & password update
-```
+| **Framework** | Next.js 16.5.1 (App Router, React 19, JavaScript, Turbopack) |
+| **Styling & Icons** | Tailwind CSS v4 (`dark` class variant + RTL support), `lucide-react` |
+| **Client OCR** | `tesseract.js` browser worker (`6000ms` timeout fallback) |
+| **Database & ODM** | MongoDB Atlas + Mongoose (`lib/db.js`) |
+| **Authentication** | `jose` (HS256 signed JWT `httpOnly` cookies) + `bcryptjs` |
+| **Validation** | `zod` input and AI response schema validation (`lib/validators.js`) |
+| **AI & Fallbacks** | Google Gemini REST API (`x-goog-api-key`), Groq API, & Pakistani clinical reference DB |
 
 ---
 
@@ -65,52 +64,30 @@ Next.js Route Handlers (/app/api/*)
 ```text
 dawacheck-ai/
 ├── app/
-│   ├── (auth)/
-│   │   ├── login/page.jsx         # Login UI
-│   │   └── register/page.jsx      # Registration UI
+│   ├── (auth)/login & register    # Authentication pages
 │   ├── api/
-│   │   ├── auth/                  # register, login, logout route handlers
-│   │   ├── cabinet/               # GET, POST, PATCH [id], DELETE [id], interactions
-│   │   ├── dashboard/             # Live user metrics & recent scans
-│   │   ├── scan/                  # Gemini Vision analyzer + persistence
-│   │   ├── scans/                 # History search/filter & DELETE [id]
-│   │   └── settings/              # Profile, language, & password API
-│   ├── cabinet/
-│   │   ├── page.jsx               # Family Medicine Cabinet UI
-│   │   └── print/page.jsx         # Printable Doctor Visit Summary view
-│   ├── dashboard/page.jsx         # Live Dashboard UI
-│   ├── history/page.jsx           # Scan History UI
-│   ├── scan/page.jsx              # AI Medicine Strip Scanner UI
-│   ├── settings/page.jsx          # User Settings UI
-│   ├── globals.css
-│   ├── layout.js
-│   └── page.jsx                   # Responsive Landing Page
-├── components/                    # AppShell, Navbar, AuthForm, Workspaces, Result Card
-├── docs/
-│   ├── design.md                  # User stories, architecture, schema & API spec
-│   └── proposal.md                # Semester project proposal & Idea Quality Test
+│   │   ├── auth/                  # register, login, logout handlers
+│   │   ├── cabinet/               # CRUD + cabinet duplicate/interaction endpoint
+│   │   ├── dashboard/             # Dashboard metrics & recent scans
+│   │   ├── generics/              # POST generic brand equivalence finder
+│   │   ├── interactions/          # POST 2-4 medicine clinical interaction checker
+│   │   ├── scan/                  # Vision + OCR fallback analyzer + SHA-256 cache
+│   │   ├── scans/                 # Archive filter/delete handlers
+│   │   └── settings/              # Profile, language & password update
+│   ├── cabinet/                   # Family Medicine Cabinet & /cabinet/print
+│   ├── dashboard/                 # Family Safety Dashboard
+│   ├── history/                   # Scan Archive UI
+│   ├── scan/                      # 5-Tab Clinical Medicine Safety Hub
+│   └── settings/                  # User Account Settings
+├── components/                    # Navbar, AppShell, ScanWorkspace, 4 Clinical Modules, Result Cards
 ├── lib/
-│   ├── auth.js                    # jose JWT signing/verification & session helpers
-│   ├── db.js                      # Global cached Mongoose connection
-│   ├── gemini.js                  # Gemini Vision REST integration & Zod validator
-│   ├── scanFormatters.js          # Shared status badges & date helpers
-│   └── validators.js              # Zod schemas for auth, scan, cabinet, settings
-├── models/
-│   ├── CabinetItem.js             # Family Medicine Cabinet schema
-│   ├── Scan.js                    # AI Medicine Scan schema
-│   └── User.js                    # User account & preference schema
-├── proxy.js                       # Route protection redirecting unauthenticated traffic
-├── .env.example                   # Environment template
-└── package.json
+│   ├── availability.js            # Pakistani cities, storage & pharmacy search helpers
+│   ├── gemini.js                  # Fast Gemini/Groq/OCR cascade & interaction/generic AI
+│   ├── medicineFallback.js        # Pakistani medicine DB, generic DB, & interaction rules
+│   ├── preferences.js             # localStorage hooks for language, theme & reminders
+│   └── validators.js              # Zod request schemas
+└── models/                        # User, Scan, CabinetItem Mongoose schemas
 ```
-
----
-
-## Database Schema Overview
-
-- **`User` (`models/User.js`):** `name`, unique lowercase `email`, `passwordHash`, `preferredLanguage` (`"en"` | `"ur"`), `createdAt`.
-- **`Scan` (`models/Scan.js`):** `userId` (indexed ref `User`), `medicineName`, `genericFormula`, `manufacturer`, `batchNumber`, `expiryDate`, `expiryStatus`, `authenticityStatus`, `authenticityNotes`, `usesEnglish`, `usesUrdu`, `dosageGuidanceEnglish`, `dosageGuidanceUrdu`, `warningsEnglish`, `warningsUrdu`, `confidenceScore`, `imagePreview`, `createdAt`.
-- **`CabinetItem` (`models/CabinetItem.js`):** `userId` (indexed ref `User`), `medicineName`, `genericFormula`, `expiryDate`, `expiryStatus`, `dosageSchedule`, `familyMember`, `notes`, optional `sourceScanId` (ref `Scan`), `createdAt`.
 
 ---
 
@@ -123,26 +100,27 @@ cd dawacheck-ai
 npm install
 ```
 
-### 2. Configure `.env.local`
-Copy `.env.example` to `.env.local` and supply your credentials:
+### 2. Configure `.env.local` (Names Only — Never Commit Secrets)
+Copy `.env.example` to `.env.local` and provide your own values:
 
-| Variable | Required | Description | Example |
-| :--- | :---: | :--- | :--- |
-| `MONGODB_URI` | Yes | MongoDB Atlas connection URI | `mongodb+srv://user:pass@cluster.mongodb.net/dawacheck` |
-| `JWT_SECRET` | Yes | Secret key (32+ chars) for signing JWT session cookies | `your_32_char_random_secret_key` |
-| `GEMINI_API_KEY` | Yes | Google Gemini API key for Vision strip analysis | `AIza...` |
-| `AI_MODEL` | No | Gemini Vision model ID (defaults to `gemini-3.8-flash`) | `gemini-3.8-flash` |
+| Variable | Required | Purpose |
+| :--- | :---: | :--- |
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string |
+| `JWT_SECRET` | Yes | Secret key (32+ chars) for signing `dawacheck_session` cookies |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key sent via `x-goog-api-key` header |
+| `GROQ_API_KEY` | Recommended | Secondary Groq API key for fast vision/OCR text fallback |
 
-### 3. Run Locally or Build
+### 3. Run & Verify Locally
 ```bash
-npm run dev     # Start development server at http://localhost:3000
-npm run lint    # Run ESLint checks
-npm run build   # Build optimized production bundle
+npm run dev
+npm run lint
+npx tsc --noEmit -p jsconfig.json
+npm run build
 ```
 
 ---
 
 ## Medical Disclaimer
 
-> **For informational and educational reference only; does not replace licensed medical advice.**  
-> DawaCheck uses AI vision to read packaging text and summarize general reference information. Always verify physical expiry stamps directly and consult a qualified doctor or licensed pharmacist before taking, stopping, or changing any medication.
+> **For informational reference only; not medical advice.**  
+> DawaCheck AI assists families with packaging reading, reminders, generic comparison, and interaction awareness. Always verify physical expiry stamps directly on the blister strip and consult a licensed doctor or pharmacist before starting, changing, or combining any medication.

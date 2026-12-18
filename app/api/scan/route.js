@@ -70,6 +70,7 @@ export async function POST(request) {
     thumbnailBase64,
     medicineName,
     fileName,
+    ocrText,
   } = parsed.data;
 
   const cleanImageBase64 = imageBase64 ? stripDataUrlPrefix(imageBase64) : "";
@@ -214,6 +215,7 @@ export async function POST(request) {
       secondaryMimeType: secondaryMimeType || null,
       medicineNameHint: cleanMedicineName,
       fileNameHint: fileName || "",
+      ocrText: ocrText || "",
     });
 
     const createdScan = await Scan.create({

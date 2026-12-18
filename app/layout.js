@@ -14,16 +14,17 @@ const geistMono = Geist_Mono({
 export const metadata = {
   title: "DawaCheck — AI Medicine Strip Verification & Family Health Cabinet",
   description:
-    "Verify medicine strips, check expiry dates, inspect packaging cues, and manage your Family Health Cabinet with AI. For informational reference only; not medical advice.",
+    "Verify medicine strips, check expiry dates, inspect packaging cues, screen drug interactions, compare Pakistani generics, and manage family medicine reminders.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-teal-100 selection:text-teal-900">
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-teal-100 selection:text-teal-900 dark:bg-slate-950 dark:text-slate-100 dark:selection:bg-teal-900 dark:selection:text-teal-100">
         {children}
       </body>
     </html>

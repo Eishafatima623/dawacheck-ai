@@ -109,9 +109,9 @@ export default function PrescriptionResultCard({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       {/* Header */}
-      <div className="border-b border-slate-100 bg-gradient-to-r from-white to-sky-50/50 p-5 sm:p-6">
+      <div className="border-b border-slate-100 bg-gradient-to-r from-white to-sky-50/50 p-5 dark:border-slate-800 dark:from-slate-900 dark:to-teal-950/30 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             {imagePreview ? (
@@ -132,14 +132,14 @@ export default function PrescriptionResultCard({
                 <Stethoscope className="h-3.5 w-3.5" />
                 Doctor&apos;s Prescription (نسخہ)
               </span>
-              <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 Extracted Medication Schedule
               </h2>
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
                 {prescription.doctorName && (
                   <span>
                     Doctor:{" "}
-                    <strong className="text-slate-800">
+                    <strong className="text-slate-800 dark:text-slate-200">
                       {prescription.doctorName}
                     </strong>
                   </span>
@@ -187,7 +187,7 @@ export default function PrescriptionResultCard({
           }`}
         >
           {showEnglish && prescription.summaryEnglish && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-700">
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
               {prescription.summaryEnglish}
             </div>
           )}
@@ -195,7 +195,7 @@ export default function PrescriptionResultCard({
             <div
               dir="rtl"
               lang="ur"
-              className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5 text-right text-base leading-7 text-slate-900"
+              className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5 text-right text-base leading-relaxed text-slate-900 dark:border-teal-900 dark:bg-teal-950/30 dark:text-slate-100"
             >
               {prescription.summaryUrdu}
             </div>
