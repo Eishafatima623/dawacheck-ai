@@ -18,7 +18,7 @@ In many households, blister strips are separated from outer cartons, leaving fam
 
 1. **Dual-Side Strip & Prescription Scanner (`/scan` -> `Scan & Verify`):**
    - Fast client-side `<canvas>` JPEG compression (`1024px @ 0.75` stepping down to `<= 320 KB`) plus quick medicine-name lookup and sample scans.
-   - Multi-tier AI Vision & Failover Cascade: fast Gemini models (`gemini-2.5-flash` -> `gemini-2.5-flash-lite` -> `gemini-2.0-flash`) with `8s` timeouts -> Groq vision/text (`meta-llama/llama-4-scout-17b-16e-instruct`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) -> deterministic Pakistani reference fallback (`lib/medicineFallback.js`).
+   - Multi-tier AI Vision & Failover Cascade: fast Gemini models (`gemini-3.8-flash` -> `gemini-2.5-flash` -> `gemini-2.5-flash-lite`) with `8s` timeouts -> Groq vision/text (`meta-llama/llama-4-scout-17b-16e-instruct`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) -> deterministic Pakistani reference & prescription OCR fallback (`lib/medicineFallback.js`).
    - **Client-Side `tesseract.js` OCR Fallback:** Extracts printed strip text in the browser (`6000ms` timeout guard) and passes `ocrText` to Groq and the local matcher whenever live vision is rate-limited or unavailable.
    - **2x2 Clinical Bento Result Card:** Shows manufacturer, batch code, expiry status, AI confidence, **1-Tap Set Reminder**, **Share on WhatsApp**, **Print Safety Card**, `SpeakGuidanceButton`, and **Save to Family Cabinet**.
 

@@ -130,7 +130,12 @@ async function runClientOcrWithTimeout(imageSource, timeoutMs = 6000) {
     const Tesseract = tesseractModule.default || tesseractModule;
 
     const ocrPromise = Tesseract.recognize(imageSource, "eng").then(
-      (res) => String(res?.data?.text || "").replace(/\s+/g, " ").trim()
+      (res) =>
+        String(res?.data?.text || "")
+          .replace(/\r\n/g, "\n")
+          .replace(/[^\S\n]+/g, " ")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim()
     );
 
     const timeoutPromise = new Promise((resolve) => {

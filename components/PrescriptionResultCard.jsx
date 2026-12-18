@@ -150,6 +150,14 @@ export default function PrescriptionResultCard({
                     {prescription.prescriptionDate}
                   </span>
                 )}
+                {prescription.diagnosis && (
+                  <span>
+                    Dx:{" "}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {prescription.diagnosis}
+                    </strong>
+                  </span>
+                )}
                 <span>Confidence: {confidence}%</span>
               </div>
             </div>

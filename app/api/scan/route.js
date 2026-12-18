@@ -102,7 +102,7 @@ export async function POST(request) {
       .sort({ createdAt: -1 })
       .lean();
 
-    if (cachedScan) {
+    if (cachedScan && (Number(cachedScan.confidenceScore || 0) >= 50 || !ocrText)) {
       return NextResponse.json(
         {
           scan: cachedScan,
@@ -155,6 +155,8 @@ export async function POST(request) {
       const prescription = await analyzePrescriptionImage({
         imageBase64: cleanImageBase64,
         mimeType,
+        ocrText: ocrText || "",
+        fileNameHint: fileName || "",
       });
 
       const medNames = prescription.medicines.map((m) => m.name).filter(Boolean);
