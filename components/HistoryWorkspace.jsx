@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import ScanResultCard from "@/components/ScanResultCard";
 import {
   formatScanDate,
@@ -230,7 +231,7 @@ export default function HistoryWorkspace({ preferredLanguage = "en" }) {
                     <p className="mt-1 text-xs text-slate-500">
                       Expiry:{" "}
                       <span className="font-mono font-semibold text-slate-700">
-                        {scan.expiryDate || "Unreadable"}
+                        {scan.expiryDate || "Check foil print"}
                       </span>{" "}
                       • {formatScanDate(scan.createdAt)}
                     </p>
@@ -304,10 +305,19 @@ export default function HistoryWorkspace({ preferredLanguage = "en" }) {
             >
               <X className="h-4 w-4" />
             </button>
-            <ScanResultCard
-              scan={selectedScan}
-              initialLanguage={preferredLanguage}
-            />
+            {selectedScan.scanType === "prescription" && selectedScan.prescriptionData ? (
+              <PrescriptionResultCard
+                prescription={selectedScan.prescriptionData}
+                imagePreview={selectedScan.imagePreview}
+                sourceScanId={selectedScan._id ? String(selectedScan._id) : null}
+                initialLanguage={preferredLanguage}
+              />
+            ) : (
+              <ScanResultCard
+                scan={selectedScan}
+                initialLanguage={preferredLanguage}
+              />
+            )}
           </div>
         </div>
       )}

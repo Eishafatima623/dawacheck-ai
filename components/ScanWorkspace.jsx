@@ -23,6 +23,7 @@ import GenericFinder from "@/components/GenericFinder";
 import InteractionChecker from "@/components/InteractionChecker";
 import MedicineAvailability from "@/components/MedicineAvailability";
 import MedicineReminder from "@/components/MedicineReminder";
+import PrescriptionResultCard from "@/components/PrescriptionResultCard";
 import ScanResultCard from "@/components/ScanResultCard";
 import SymptomChecker from "@/components/SymptomChecker";
 import {
@@ -271,14 +272,25 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
     setAnalyzing(true);
     setStepIndex(2);
 
+    const isMultiRx =
+      cleanName.includes("\n") ||
+      cleanName.split(",").filter((s) => s.trim().length >= 2).length >= 2;
+
     try {
       const response = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scanMode: "strip",
-          medicineName: cleanName,
-        }),
+        body: JSON.stringify(
+          isMultiRx
+            ? {
+                scanMode: "prescription",
+                prescriptionText: cleanName,
+              }
+            : {
+                scanMode: "strip",
+                medicineName: cleanName,
+              }
+        ),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -322,15 +334,15 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
   const hudSalt = scanResponse?.scan?.genericFormula || "Auto-Detect";
   const hudPackExp =
     scanResponse?.scan?.expiryDate ||
-    (previewData ? "Ready for Vision" : "Verify EXP");
+    (previewData ? "Ready for Vision" : "Check foil print");
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {/* 2. Horizontal Pharmacy Navigation Pill Bar */}
       <div
         role="tablist"
         aria-label="DawaCheck clinical workspace tabs"
-        className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 print:hidden"
+        className="no-scrollbar flex max-w-full items-center gap-2 overflow-x-auto pb-1 print:hidden"
       >
         {WORKSPACE_TABS.map(({ id, en, ur, icon: Icon }) => {
           const isActive = activeTab === id;
@@ -768,19 +780,34 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                 </button>
               </div>
 
-              <ScanResultCard
-                key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
-                scan={scanResponse.scan}
-                initialLanguage={activeLang}
-                activeLanguage={activeLang}
-                onLanguageChange={handleLanguageSelect}
-                onOpenReminders={() => setActiveTab("reminders")}
-                onScanUpdated={(nextScan) =>
-                  setScanResponse((prev) =>
-                    prev ? { ...prev, scan: nextScan } : prev
-                  )
-                }
-              />
+              {scanResponse.mode === "prescription" && scanResponse.prescription ? (
+                <PrescriptionResultCard
+                  key={scanResponse.scan?._id || "rx-current"}
+                  prescription={scanResponse.prescription}
+                  imagePreview={scanResponse.scan?.imagePreview || ""}
+                  sourceScanId={
+                    scanResponse.scan?._id ? String(scanResponse.scan._id) : null
+                  }
+                  initialLanguage={activeLang}
+                  activeLanguage={activeLang}
+                  onLanguageChange={handleLanguageSelect}
+                  onOpenReminders={() => setActiveTab("reminders")}
+                />
+              ) : (
+                <ScanResultCard
+                  key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
+                  scan={scanResponse.scan}
+                  initialLanguage={activeLang}
+                  activeLanguage={activeLang}
+                  onLanguageChange={handleLanguageSelect}
+                  onOpenReminders={() => setActiveTab("reminders")}
+                  onScanUpdated={(nextScan) =>
+                    setScanResponse((prev) =>
+                      prev ? { ...prev, scan: nextScan } : prev
+                    )
+                  }
+                />
+              )}
             </div>
           )}
         </div>

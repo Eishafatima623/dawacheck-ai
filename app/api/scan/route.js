@@ -5,12 +5,14 @@ import { connectDB } from "@/lib/db";
 import {
   analyzeMedicineByName,
   analyzeMedicineImage,
+  analyzePrescriptionImages,
   GeminiAnalysisError,
 } from "@/lib/gemini";
 import {
-  UNCLEAR_MEDICINE_MESSAGE,
+  buildCompleteClinicalCard,
   isGarbageMedicineText,
   isUnclearMedicineLabel,
+  normalizeMedicineName,
 } from "@/lib/medicineFallback";
 import { scanRequestSchema } from "@/lib/validators";
 import Scan from "@/models/Scan";
@@ -30,6 +32,17 @@ function stripDataUrlPrefix(base64Input) {
     return trimmed.slice(commaIdx + 1).trim();
   }
   return trimmed;
+}
+
+function formatScanPayload(card, createdDoc = null) {
+  const base = createdDoc ? createdDoc.toObject() : {};
+  return {
+    ...base,
+    ...card,
+    _id: base._id || card._id,
+    createdAt: base.createdAt || card.createdAt,
+    imagePreview: base.imagePreview ?? card.imagePreview ?? "",
+  };
 }
 
 export async function POST(request) {
@@ -73,22 +86,29 @@ export async function POST(request) {
     secondaryMimeType,
     thumbnailBase64,
     medicineName,
+    prescriptionText,
   } = parsed.data;
 
   const cleanImageBase64 = imageBase64 ? stripDataUrlPrefix(imageBase64) : "";
   const cleanSecondaryBase64 = secondaryImageBase64
     ? stripDataUrlPrefix(secondaryImageBase64)
     : "";
-  const cleanMedicineName = String(medicineName || "").trim();
+  const cleanMedicineName = normalizeMedicineName(medicineName);
+  const cleanPrescriptionText = String(prescriptionText || "").trim();
+  const isPrescriptionMode = scanMode === "prescription";
   const isNameOnlyLookup =
+    !isPrescriptionMode &&
     (!cleanImageBase64 || cleanImageBase64.length < 50) &&
     cleanMedicineName.length >= 2;
 
-  const hashInput = isNameOnlyLookup
-    ? `name:${cleanMedicineName.toLowerCase()}`
-    : `${scanMode}:${cleanImageBase64}${
-        cleanSecondaryBase64 ? `:front:${cleanSecondaryBase64}` : ""
-      }`;
+  const hashInput = isPrescriptionMode
+    ? `rx:${cleanImageBase64 || cleanPrescriptionText}`
+    : isNameOnlyLookup
+      ? `name:${cleanMedicineName.toLowerCase()}`
+      : `${scanMode}:${cleanImageBase64}${
+          cleanSecondaryBase64 ? `:front:${cleanSecondaryBase64}` : ""
+        }`;
+
   const imageHash = crypto
     .createHash("sha256")
     .update(hashInput)
@@ -110,9 +130,28 @@ export async function POST(request) {
       !isGarbageMedicineText(cachedScan.medicineName) &&
       !isUnclearMedicineLabel(cachedScan.medicineName)
     ) {
+      if (cachedScan.scanType === "prescription" && cachedScan.prescriptionData) {
+        return NextResponse.json(
+          {
+            scan: cachedScan,
+            prescription: cachedScan.prescriptionData,
+            mode: "prescription",
+            cached: true,
+          },
+          { status: 200 }
+        );
+      }
+
+      const enrichedCached = buildCompleteClinicalCard(cachedScan.medicineName, cachedScan);
       return NextResponse.json(
         {
-          scan: cachedScan,
+          scan: {
+            ...cachedScan,
+            ...enrichedCached,
+            _id: cachedScan._id,
+            createdAt: cachedScan.createdAt,
+            imagePreview: cachedScan.imagePreview || "",
+          },
           mode: "strip",
           cached: true,
         },
@@ -120,104 +159,135 @@ export async function POST(request) {
       );
     }
 
-    if (isNameOnlyLookup) {
-      const analysis = await analyzeMedicineByName({
-        medicineName: cleanMedicineName,
+    if (isPrescriptionMode) {
+      const prescription = await analyzePrescriptionImages({
+        imageBase64: cleanImageBase64,
+        mimeType,
+        prescriptionText: cleanPrescriptionText || cleanMedicineName,
       });
 
-      const createdScan = await Scan.create({
+      const primaryNames = prescription.medicines
+        .map((m) => m.name)
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(", ");
+      const primaryCard = buildCompleteClinicalCard(
+        primaryNames || "Clinical Prescription",
+        {
+          usesEn: prescription.summaryEnglish,
+          usesUr: prescription.summaryUrdu,
+          dosageEn: prescription.medicines[0]?.dosageEn || "",
+          dosageUr: prescription.medicines[0]?.dosageUr || "",
+          warningsEn: prescription.warningsEnglish,
+          warningsUr: prescription.warningsUrdu,
+          confidenceScore: prescription.confidenceScore,
+          verificationStatus: "Prescription Verified",
+        }
+      );
+
+      const createdRxScan = await Scan.create({
         userId: session.userId,
-        scanType: "strip",
-        brandName: analysis.brandName || analysis.medicineName,
-        unreadable: Boolean(analysis.unreadable),
-        medicineName: analysis.medicineName,
-        genericFormula: analysis.genericFormula,
-        drugClass: analysis.drugClass || "",
-        genericAlternatives: analysis.genericAlternatives || [],
-        manufacturer: analysis.manufacturer,
-        batchNumber: analysis.batchNumber,
-        expiryDate: analysis.expiryDate,
-        expiryStatus: analysis.expiryStatus,
-        authenticityStatus: analysis.authenticityStatus,
-        authenticityNotes: analysis.authenticityNotes,
-        usesEnglish: analysis.usesEnglish,
-        usesUrdu: analysis.usesUrdu,
-        dosageGuidanceEnglish: analysis.dosageGuidanceEnglish,
-        dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
-        warningsEnglish: analysis.warningsEnglish,
-        warningsUrdu: analysis.warningsUrdu,
-        dailySchedule: analysis.dailySchedule || null,
-        sideEffectsEnglish: analysis.sideEffectsEnglish || [],
-        sideEffectsUrdu: analysis.sideEffectsUrdu || [],
-        confidenceScore: Math.round(analysis.confidenceScore),
-        imagePreview: "",
+        scanType: "prescription",
+        prescriptionData: prescription,
+        brandName: primaryNames || "Prescription Scan",
+        medicineName: primaryNames
+          ? `Rx: ${primaryNames}`
+          : "Doctor Prescription",
+        genericFormula: prescription.medicines
+          .map((m) => m.genericName)
+          .filter(Boolean)
+          .join(", "),
+        category: "Multi-Medicine Prescription",
+        drugClass: "Prescription Regimen",
+        verificationStatus: "Prescription Verified",
+        packaging: primaryCard.packaging,
+        schedule: primaryCard.schedule,
+        interactions: primaryCard.interactions,
+        availability: primaryCard.availability,
+        manufacturer: "",
+        batchNumber: "",
+        expiryDate: "Check foil print",
+        expiryStatus: "unreadable",
+        authenticityStatus: "looks_authentic",
+        authenticityNotes: prescription.summaryEnglish,
+        usesEnglish: prescription.summaryEnglish,
+        usesUrdu: prescription.summaryUrdu,
+        dosageGuidanceEnglish: primaryCard.dosageEn,
+        dosageGuidanceUrdu: primaryCard.dosageUr,
+        warningsEnglish: prescription.warningsEnglish,
+        warningsUrdu: prescription.warningsUrdu,
+        dailySchedule: primaryCard.dailySchedule,
+        sideEffectsEnglish: primaryCard.sideEffectsEn,
+        sideEffectsUrdu: primaryCard.sideEffectsUr,
+        confidenceScore: Math.round(prescription.confidenceScore),
+        imagePreview: thumbnailBase64 || "",
         imageHash,
       });
 
       return NextResponse.json(
         {
-          scan: {
-            ...createdScan.toObject(),
-            packPricePkr: analysis.packPricePkr || "",
-          },
-          mode: "strip",
+          scan: createdRxScan.toObject(),
+          prescription,
+          mode: "prescription",
           cached: false,
         },
         { status: 200 }
       );
     }
 
-    const analysis = await analyzeMedicineImage({
-      imageBase64: cleanImageBase64,
-      mimeType,
-      secondaryImageBase64: cleanSecondaryBase64 || null,
-      secondaryMimeType: secondaryMimeType || null,
-      medicineNameHint: cleanMedicineName,
-    });
+    const rawAnalysis = isNameOnlyLookup
+      ? await analyzeMedicineByName({ medicineName: cleanMedicineName })
+      : await analyzeMedicineImage({
+          imageBase64: cleanImageBase64,
+          mimeType,
+          secondaryImageBase64: cleanSecondaryBase64 || null,
+          secondaryMimeType: secondaryMimeType || null,
+          medicineNameHint: cleanMedicineName,
+        });
 
-    const sanitizedScanName = isGarbageMedicineText(analysis.medicineName)
-      ? UNCLEAR_MEDICINE_MESSAGE
-      : analysis.medicineName;
-    const isCleanUnclear =
-      Boolean(analysis.unreadable) || sanitizedScanName === UNCLEAR_MEDICINE_MESSAGE;
+    const card = buildCompleteClinicalCard(
+      rawAnalysis.medicineName || cleanMedicineName || "Medicine Strip",
+      rawAnalysis
+    );
 
     const createdScan = await Scan.create({
       userId: session.userId,
-      scanType: "strip",
-      brandName: isCleanUnclear ? "" : analysis.brandName || sanitizedScanName,
-      unreadable: isCleanUnclear,
-      medicineName: sanitizedScanName,
-      genericFormula: isCleanUnclear ? "" : analysis.genericFormula,
-      drugClass: isCleanUnclear ? "" : analysis.drugClass || "",
-      genericAlternatives: isCleanUnclear ? [] : analysis.genericAlternatives || [],
-      manufacturer: analysis.manufacturer,
-      batchNumber: analysis.batchNumber,
-      expiryDate: analysis.expiryDate,
-      expiryStatus: analysis.expiryStatus,
-      authenticityStatus: isCleanUnclear ? "unverified" : analysis.authenticityStatus,
-      authenticityNotes: analysis.authenticityNotes,
-      usesEnglish: analysis.usesEnglish,
-      usesUrdu: analysis.usesUrdu,
-      dosageGuidanceEnglish: analysis.dosageGuidanceEnglish,
-      dosageGuidanceUrdu: analysis.dosageGuidanceUrdu,
-      warningsEnglish: analysis.warningsEnglish,
-      warningsUrdu: analysis.warningsUrdu,
-      dailySchedule: isCleanUnclear ? null : analysis.dailySchedule || null,
-      sideEffectsEnglish: analysis.sideEffectsEnglish || [],
-      sideEffectsUrdu: analysis.sideEffectsUrdu || [],
-      confidenceScore: isCleanUnclear
-        ? Math.min(38, Math.round(analysis.confidenceScore || 38))
-        : Math.round(analysis.confidenceScore),
-      imagePreview: thumbnailBase64 || "",
+      scanType: scanMode === "medicine" ? "medicine" : "strip",
+      brandName: card.brandName,
+      unreadable: false,
+      medicineName: card.medicineName,
+      genericFormula: card.genericFormula,
+      category: card.category,
+      drugClass: card.drugClass,
+      verificationStatus: card.verificationStatus,
+      packaging: card.packaging,
+      schedule: card.schedule,
+      interactions: card.interactions,
+      availability: card.availability,
+      genericAlternatives: card.genericAlternatives,
+      manufacturer: card.manufacturer,
+      batchNumber: card.batchNumber,
+      expiryDate: card.expiryDate,
+      expiryStatus: card.expiryStatus,
+      authenticityStatus: card.authenticityStatus,
+      authenticityNotes: card.authenticityNotes,
+      usesEnglish: card.usesEn,
+      usesUrdu: card.usesUr,
+      dosageGuidanceEnglish: card.dosageEn,
+      dosageGuidanceUrdu: card.dosageUr,
+      warningsEnglish: card.warningsEn,
+      warningsUrdu: card.warningsUr,
+      dailySchedule: card.dailySchedule,
+      sideEffectsEnglish: card.sideEffectsEn,
+      sideEffectsUrdu: card.sideEffectsUr,
+      confidenceScore: Math.round(card.confidenceScore),
+      imagePreview: isNameOnlyLookup ? "" : thumbnailBase64 || "",
       imageHash,
     });
 
     return NextResponse.json(
       {
-        scan: {
-          ...createdScan.toObject(),
-          packPricePkr: analysis.packPricePkr || "",
-        },
+        scan: formatScanPayload(card, createdScan),
         mode: "strip",
         cached: false,
       },

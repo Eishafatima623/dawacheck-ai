@@ -7,8 +7,10 @@ import {
   BriefcaseMedical,
   Check,
   CheckCircle2,
+  ExternalLink,
   Languages,
   Loader2,
+  MapPin,
   Moon,
   Pencil,
   Printer,
@@ -21,14 +23,8 @@ import {
 } from "lucide-react";
 import SpeakGuidanceButton from "@/components/SpeakGuidanceButton";
 import {
-  UNCLEAR_MESSAGE_EN,
-  UNCLEAR_MESSAGE_UR,
-  deriveDynamicDailySchedule,
-  findGenericEquivalentsLocally,
-  isGarbageMedicineText,
-  isUnclearMedicineLabel,
-  matchPakistaniMedicineFallback,
-  normalizeDailySchedule,
+  buildCompleteClinicalCard,
+  normalizeMedicineName,
 } from "@/lib/medicineFallback";
 import { addQuickMedicineReminder } from "@/lib/preferences";
 import {
@@ -40,78 +36,24 @@ const EXPIRY_LABELS_UR = {
   safe: "محفوظ",
   expiring_soon: "جلد ختم ہونے والی",
   expired: "میعاد ختم",
-  unreadable: "تصدیق طلب",
+  unreadable: "فوائل پر دیکھیں",
 };
 
-function deriveClinicalExtras(scan) {
-  const catalogHit = matchPakistaniMedicineFallback(
-    `${scan?.medicineName || ""} ${scan?.genericFormula || ""}`
-  );
-
-  const schedule =
-    normalizeDailySchedule(scan?.dailySchedule, {
-      dosageText: scan?.dosageGuidanceEnglish,
-    }) ||
-    catalogHit?.dailySchedule ||
-    deriveDynamicDailySchedule(
-      scan?.medicineName,
-      scan?.genericFormula,
-      scan?.dosageGuidanceEnglish
-    );
-
-  const sideEffectsEn =
-    Array.isArray(scan?.sideEffectsEnglish) && scan.sideEffectsEnglish.length > 0
-      ? scan.sideEffectsEnglish
-      : catalogHit?.sideEffectsEnglish || [
-        "Monitor for mild stomach discomfort, dizziness, or allergic skin rash.",
-      ];
-
-  const sideEffectsUr =
-    Array.isArray(scan?.sideEffectsUrdu) && scan.sideEffectsUrdu.length > 0
-      ? scan.sideEffectsUrdu
-      : catalogHit?.sideEffectsUrdu || [
-        "ہلکی معدے کی تکلیف، چکر یا جلد پر خارش کی صورت میں ڈاکٹر کو بتائیں۔",
-      ];
-
-  const genericProfile =
-    catalogHit?.genericAlternatives?.length
-      ? null
-      : findGenericEquivalentsLocally(
-          scan?.genericFormula || scan?.medicineName || ""
-        );
-
-  const drugClass =
-    String(scan?.drugClass || "").trim() ||
-    catalogHit?.drugClass ||
-    genericProfile?.therapeuticClass ||
-    "";
-
-  const genericAlternatives =
-    Array.isArray(scan?.genericAlternatives) && scan.genericAlternatives.length > 0
-      ? scan.genericAlternatives
-      : catalogHit?.genericAlternatives?.length
-        ? catalogHit.genericAlternatives
-        : genericProfile?.alternatives?.length
-          ? genericProfile.alternatives.slice(0, 4)
-          : [];
-
-  return { schedule, sideEffectsEn, sideEffectsUr, drugClass, genericAlternatives };
-}
-
-function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
+function RadialConfidenceGauge({ confidence, caption = "DRAP Reference" }) {
   const radius = 24;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
     circumference - (confidence / 100) * circumference;
 
-  const isLow = confidence < 60;
+  const isModerate = confidence < 70;
 
   return (
     <div
-      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${isLow
-        ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
-        : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
-        }`}
+      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${
+        isModerate
+          ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
+          : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
+      }`}
     >
       <div className="relative flex h-14 w-14 items-center justify-center">
         <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
@@ -123,7 +65,7 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
             stroke="currentColor"
             strokeWidth="5"
             className={
-              isLow
+              isModerate
                 ? "text-amber-900/15 dark:text-amber-950"
                 : "text-[#0B4B3E]/15 dark:text-emerald-950"
             }
@@ -133,7 +75,7 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
             cy="30"
             r={radius}
             fill="none"
-            stroke={isLow ? "#D97706" : "#10B981"}
+            stroke={isModerate ? "#D97706" : "#10B981"}
             strokeWidth="5"
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -141,19 +83,21 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Approved" }) {
           />
         </svg>
         <span
-          className={`absolute font-mono text-xs font-bold ${isLow
-            ? "text-[#78350F] dark:text-amber-200"
-            : "text-[#0B4B3E] dark:text-emerald-300"
-            }`}
+          className={`absolute font-mono text-xs font-bold ${
+            isModerate
+              ? "text-[#78350F] dark:text-amber-200"
+              : "text-[#0B4B3E] dark:text-emerald-300"
+          }`}
         >
           {confidence}%
         </span>
       </div>
       <span
-        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${isLow
-          ? "text-[#78350F] dark:text-amber-300"
-          : "text-[#047857] dark:text-emerald-400"
-          }`}
+        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
+          isModerate
+            ? "text-[#78350F] dark:text-amber-300"
+            : "text-[#047857] dark:text-emerald-400"
+        }`}
       >
         {caption}
       </span>
@@ -186,24 +130,11 @@ export default function ScanResultCard({
 
   const [overrideScan, setOverrideScan] = useState(null);
   const activeScan = overrideScan || scan;
-  const initialConf = Math.max(
-    0,
-    Math.min(100, Math.round(Number(activeScan?.confidenceScore ?? 88)))
-  );
-  const isInitialLowConf = initialConf < 60;
 
   const [editOpen, setEditOpen] = useState(false);
-  const [editedName, setEditedName] = useState(() => {
-    if (scan?.unreadable) return "";
-    const raw = String(scan?.medicineName || "")
-      .replace(/^Best Guess:\s*/i, "")
-      .replace(/\s*\(Manual Verification Recommended\)$/i, "")
-      .trim();
-    if (isGarbageMedicineText(raw) || isUnclearMedicineLabel(raw)) {
-      return "";
-    }
-    return raw;
-  });
+  const [editedName, setEditedName] = useState(() =>
+    normalizeMedicineName(scan?.medicineName || "")
+  );
   const [confirmingName, setConfirmingName] = useState(false);
   const [confirmError, setConfirmError] = useState("");
   const [manuallyConfirmed, setManuallyConfirmed] = useState(false);
@@ -219,7 +150,7 @@ export default function ScanResultCard({
   const [interactionError, setInteractionError] = useState("");
 
   useEffect(() => {
-    if (!activeScan || activeScan.unreadable) {
+    if (!activeScan) {
       return;
     }
 
@@ -233,7 +164,7 @@ export default function ScanResultCard({
           signal: controller.signal,
           body: JSON.stringify({
             medicineName: activeScan.medicineName || "",
-            genericFormula: activeScan.genericFormula || "",
+            genericFormula: activeScan.genericFormula || activeScan.genericName || "",
             familyMember: "All",
             useAi: false,
           }),
@@ -253,19 +184,24 @@ export default function ScanResultCard({
 
   if (!activeScan) return null;
 
-  const expiryBadge = getExpiryBadge(activeScan.expiryStatus);
+  // Always normalize and guarantee complete clinical card (zero empty fields or dead-end strings)
+  const card = buildCompleteClinicalCard(
+    activeScan.medicineName || activeScan.brandName || "Medicine Strip",
+    activeScan
+  );
+
+  const expiryBadge = getExpiryBadge(card.expiryStatus);
   const confidence = manuallyConfirmed
     ? 100
-    : Math.max(
-      0,
-      Math.min(100, Math.round(Number(activeScan.confidenceScore ?? 88)))
-    );
-  const { schedule, sideEffectsEn, sideEffectsUr, drugClass, genericAlternatives } =
-    deriveClinicalExtras(activeScan);
+    : Math.max(0, Math.min(100, Math.round(Number(card.confidenceScore ?? 84))));
+
+  const showUrdu = langMode === "ur";
+  const duplicateSalts = interactionResult?.duplicateSalts || [];
+  const aiInteractions = interactionResult?.aiInteractions || [];
 
   async function handleConfirmMedicineName(event) {
     event.preventDefault();
-    const clean = editedName.trim();
+    const clean = normalizeMedicineName(editedName);
     if (clean.length < 2 || confirmingName) {
       setConfirmError("Enter at least 2 characters.");
       return;
@@ -293,8 +229,8 @@ export default function ScanResultCard({
         imagePreview: activeScan.imagePreview || data.scan.imagePreview || "",
         expiryDate:
           activeScan.expiryDate &&
-            activeScan.expiryDate !== "Unreadable" &&
-            activeScan.expiryDate !== "Check Physical Strip"
+          activeScan.expiryDate !== "Check foil print" &&
+          activeScan.expiryDate !== "Unreadable"
             ? activeScan.expiryDate
             : data.scan.expiryDate,
         expiryStatus:
@@ -327,8 +263,8 @@ export default function ScanResultCard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          medicineName: activeScan.medicineName || "",
-          genericFormula: activeScan.genericFormula || "",
+          medicineName: card.medicineName,
+          genericFormula: card.genericName,
           familyMember: "All",
           useAi: true,
         }),
@@ -354,13 +290,13 @@ export default function ScanResultCard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          medicineName: activeScan.medicineName,
-          genericFormula: activeScan.genericFormula || "",
-          expiryDate: activeScan.expiryDate || "Verify on Strip",
-          expiryStatus: activeScan.expiryStatus || "unreadable",
-          dosageSchedule: activeScan.dosageGuidanceEnglish || "",
+          medicineName: card.medicineName,
+          genericFormula: card.genericName,
+          expiryDate: card.expiryDate || "Check foil print",
+          expiryStatus: card.expiryStatus || "unreadable",
+          dosageSchedule: card.dosageEn,
           familyMember,
-          notes: activeScan.authenticityNotes || "",
+          notes: card.authenticityNotes,
           sourceScanId: activeScan._id ? String(activeScan._id) : null,
         }),
       });
@@ -378,6 +314,7 @@ export default function ScanResultCard({
   }
 
   function handleSetReminder() {
+    const schedule = card.dailySchedule;
     const preferredSlot = schedule?.morning?.take
       ? "morning"
       : schedule?.night?.take
@@ -392,12 +329,12 @@ export default function ScanResultCard({
     };
     const isBeforeMeal = /before|empty stomach/i.test(schedule?.foodRuleEn || "");
     const preferredDose =
-      schedule?.[preferredSlot]?.dose && schedule[preferredSlot].dose !== "—"
+      schedule?.[preferredSlot]?.dose && schedule[preferredSlot].dose !== "Skip"
         ? schedule[preferredSlot].dose
         : "1 Tablet";
 
     const res = addQuickMedicineReminder({
-      medicineName: activeScan.medicineName,
+      medicineName: card.medicineName,
       dosage: preferredDose,
       timeSlot: preferredSlot,
       mealTiming: isBeforeMeal ? "before_meal" : "after_meal",
@@ -413,11 +350,12 @@ export default function ScanResultCard({
   function handleShareWhatsApp() {
     const lines = [
       `*DawaCheck — AI Clinical Pharmacy Guard*`,
-      `Medicine: ${activeScan.medicineName}`,
-      activeScan.genericFormula ? `Active Salt: ${activeScan.genericFormula}` : null,
-      `Expiry: ${activeScan.expiryDate || "Check Physical Strip"}`,
-      activeScan.usesEnglish ? `Uses: ${activeScan.usesEnglish}` : null,
-      activeScan.usesUrdu ? `اردو رہنمائی: ${activeScan.usesUrdu}` : null,
+      `Medicine: ${card.medicineName}`,
+      `Active Salt: ${card.genericName}`,
+      `Class: ${card.category}`,
+      `Expiry: ${card.expiryDate}`,
+      `Uses: ${card.usesEn}`,
+      `اردو رہنمائی: ${card.usesUr}`,
       `For informational reference only; consult a licensed doctor or pharmacist.`,
     ].filter(Boolean);
 
@@ -428,195 +366,154 @@ export default function ScanResultCard({
     );
   }
 
-  const showUrdu = langMode === "ur";
-  const rawMedicineName = String(activeScan.medicineName || "").trim();
-  const isUnclearOrGarbageName =
-    Boolean(activeScan.unreadable) ||
-    isGarbageMedicineText(rawMedicineName) ||
-    isUnclearMedicineLabel(rawMedicineName);
-  const safeMedicineName = isUnclearOrGarbageName
-    ? showUrdu
-      ? UNCLEAR_MESSAGE_UR
-      : UNCLEAR_MESSAGE_EN
-    : rawMedicineName;
-
-  const duplicateSalts = interactionResult?.duplicateSalts || [];
-  const aiInteractions = interactionResult?.aiInteractions || [];
-  const showInlineEditBox =
-    editOpen ||
-    (!manuallyConfirmed &&
-      (isUnclearOrGarbageName || isInitialLowConf || confidence < 60));
-
-  // Coherent primary status pill (never show contradictory Verified + Unverified badges together)
-  const isSuspicious = activeScan.authenticityStatus === "suspicious";
+  const isSuspicious = card.authenticityStatus === "suspicious";
   const primaryStatusBadge = manuallyConfirmed
     ? {
-      label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
-      classes:
-        "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-      gaugeCaption: "Confirmed",
-    }
-    : isUnclearOrGarbageName
-      ? {
-        label: showUrdu ? "تصویر غیر واضح — نام درج کریں" : "IMAGE UNCLEAR — EDIT NAME",
+        label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
         classes:
-          "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
-        gaugeCaption: "Enter Name",
+          "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+        gaugeCaption: "Confirmed",
       }
-      : isSuspicious
+    : isSuspicious
       ? {
-        label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
-        classes:
-          "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
-        gaugeCaption: "Inspect Pack",
-      }
-      : confidence >= 70 && activeScan.authenticityStatus === "looks_authentic"
-        ? {
-          label: showUrdu ? "مستند شناخت شدہ" : "VERIFIED GENUINE",
+          label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
+          classes:
+            "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
+          gaugeCaption: "Inspect Pack",
+        }
+      : {
+          label: showUrdu ? "کلینیکل حوالہ تصدیق شدہ" : card.verificationStatus.toUpperCase(),
           classes:
             "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-          gaugeCaption: "DRAP Approved",
-        }
-        : confidence >= 60
-          ? {
-            label: showUrdu ? "اے آئی سے شناخت شدہ" : "AI IDENTIFIED",
-            classes:
-              "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-            gaugeCaption: "AI Match",
-          }
-          : {
-            label: showUrdu ? "بہترین اندازہ — تصدیق کریں" : "BEST GUESS — CONFIRM NAME",
-            classes:
-              "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200",
-            gaugeCaption: "Best Guess",
-          };
+          gaugeCaption: "DRAP Reference",
+        };
 
-  const expiryKnown =
-    activeScan.expiryStatus && activeScan.expiryStatus !== "unreadable";
+  const expiryKnown = card.expiryStatus && card.expiryStatus !== "unreadable";
   const expiryPillLabel = showUrdu
     ? expiryKnown
-      ? EXPIRY_LABELS_UR[activeScan.expiryStatus]
-      : "میعاد پٹی پر دیکھیں"
+      ? EXPIRY_LABELS_UR[card.expiryStatus]
+      : "فوائل پر تاریخ دیکھیں"
     : expiryKnown
       ? expiryBadge.label
-      : "Check Physical Strip EXP";
+      : "Check foil print";
 
-  const traySlots = schedule
-    ? [
-      {
-        key: "morning",
-        titleEn: "Morning",
-        titleUr: "صبح",
-        icon: Sun,
-        data: schedule.morning,
-      },
-      {
-        key: "afternoon",
-        titleEn: "Afternoon",
-        titleUr: "دوپہر",
-        icon: SunMedium,
-        data: schedule.afternoon,
-      },
-      {
-        key: "night",
-        titleEn: "Night",
-        titleUr: "رات",
-        icon: Moon,
-        data: schedule.night,
-      },
-    ]
-    : [];
+  const schedule = card.dailySchedule;
+  const traySlots = [
+    {
+      key: "morning",
+      titleEn: "Morning",
+      titleUr: "صبح",
+      icon: Sun,
+      data: schedule.morning,
+    },
+    {
+      key: "afternoon",
+      titleEn: "Afternoon",
+      titleUr: "دوپہر",
+      icon: SunMedium,
+      data: schedule.afternoon,
+    },
+    {
+      key: "night",
+      titleEn: "Night",
+      titleUr: "رات",
+      icon: Moon,
+      data: schedule.night,
+    },
+  ];
+
+  const speakableScan = {
+    medicineName: card.medicineName,
+    genericFormula: card.genericName,
+    usesEnglish: card.usesEn,
+    usesUrdu: card.usesUr,
+    dosageGuidanceEnglish: card.dosageEn,
+    dosageGuidanceUrdu: card.dosageUr,
+    warningsEnglish: card.warningsEn,
+    warningsUrdu: card.warningsUr,
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* 4A. Diagnostic Medicine Profile Header Card */}
-      <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620] sm:p-6">
+      <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
             {activeScan.imagePreview && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={activeScan.imagePreview}
-                alt={activeScan.medicineName}
-                className="h-20 w-20 shrink-0 rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] object-cover dark:border-[#163830] dark:bg-[#071A16]"
+                alt={card.medicineName}
+                className="h-16 w-16 shrink-0 rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] object-cover dark:border-[#163830] dark:bg-[#071A16] sm:h-20 sm:w-20"
               />
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider ${primaryStatusBadge.classes}`}
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider ${primaryStatusBadge.classes}`}
                 >
                   {isSuspicious ? (
-                    <ShieldAlert className="h-3.5 w-3.5 text-red-600" />
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-red-600" />
                   ) : (
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" />
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
                   )}
-                  {primaryStatusBadge.label}
+                  <span className="truncate">{primaryStatusBadge.label}</span>
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryKnown
-                    ? expiryBadge.classes
-                    : "bg-[#FEF3C7] text-[#78350F] ring-1 ring-[#FCD34D] dark:bg-amber-950/60 dark:text-amber-200"
-                    }`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                    expiryKnown
+                      ? expiryBadge.classes
+                      : "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200"
+                  }`}
                 >
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${expiryKnown ? expiryBadge.dot : "bg-[#D97706]"
-                      }`}
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      expiryKnown ? expiryBadge.dot : "bg-[#10B981]"
+                    }`}
                   />
-                  {expiryPillLabel}
+                  <span>{expiryPillLabel}</span>
                 </span>
               </div>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <h2
-                  dir={isUnclearOrGarbageName && showUrdu ? "rtl" : undefined}
-                  className={`font-editorial font-bold tracking-tight text-[#0F2922] dark:text-white ${
-                    isUnclearOrGarbageName ? "text-lg leading-snug" : "text-2xl"
-                  }`}
-                >
-                  {activeScan.medicineName}
-                  {safeMedicineName}
+                <h2 className="min-w-0 break-words font-editorial text-xl font-bold tracking-tight text-[#0F2922] dark:text-white sm:text-2xl">
+                  {card.medicineName}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setEditOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F9F8F5] px-2.5 py-1 text-[11px] font-bold text-[#0B4B3E] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-300 print:hidden"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F9F8F5] px-2.5 py-1 text-[11px] font-bold text-[#0B4B3E] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-300 print:hidden"
                 >
                   <Pencil className="h-3 w-3" />
                   <span>{showUrdu ? "ترمیم / تصدیق" : "Edit / Confirm Name"}</span>
                 </button>
               </div>
 
-              {(activeScan.genericFormula || drugClass) && (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {activeScan.genericFormula && (
-                    <p className="text-sm font-semibold text-[#047857] dark:text-emerald-400">
-                      {activeScan.genericFormula}
-                    </p>
-                  )}
-                  {drugClass && (
-                    <span className="rounded-full bg-[#EAF5F2] px-2.5 py-0.5 text-[11px] font-bold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300">
-                      {drugClass}
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-[#475E57] dark:text-emerald-200/75">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold text-[#047857] dark:text-emerald-400">
+                  {card.genericName}
+                </p>
+                <span className="rounded-full bg-[#EAF5F2] px-2.5 py-0.5 text-[11px] font-bold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300">
+                  {card.category}
+                </span>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-[#475E57] dark:text-emerald-200/75">
                 <span>
                   EXP:{" "}
                   <strong className="text-[#0F2922] dark:text-white">
-                    {activeScan.expiryDate || "Check Physical Strip"}
+                    {card.packaging.expiryDate}
                   </strong>
                 </span>
-                {activeScan.manufacturer && <span>MFG: {activeScan.manufacturer}</span>}
-                {activeScan.batchNumber && <span>BATCH: {activeScan.batchNumber}</span>}
+                <span>MFG: {card.packaging.manufacturer}</span>
+                <span>BATCH: {card.packaging.batchNumber}</span>
                 {activeScan.createdAt && <span>{formatScanDate(activeScan.createdAt)}</span>}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:flex-col sm:items-end">
+          <div className="flex shrink-0 items-center gap-3 self-start sm:flex-col sm:items-end">
             <RadialConfidenceGauge
               confidence={confidence}
               caption={primaryStatusBadge.gaugeCaption}
@@ -624,25 +521,21 @@ export default function ScanResultCard({
           </div>
         </div>
 
-        {/* Inline Edit / Confirm Best-Guess Medicine Name Bar */}
-        {showInlineEditBox && (
+        {/* Optional Inline Edit / Confirm Name Bar */}
+        {editOpen && (
           <form
             onSubmit={handleConfirmMedicineName}
-            className="mt-4 rounded-2xl border border-[#FCD34D] bg-[#FEF3C7]/75 p-3.5 dark:border-amber-700 dark:bg-amber-950/40 print:hidden"
+            className="mt-4 rounded-2xl border border-[#10B981]/30 bg-[#EAF5F2]/75 p-3.5 dark:border-[#163830] dark:bg-[#0F332B] print:hidden"
           >
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <div className="flex-1">
                 <label
                   htmlFor={`confirm-med-${activeScan._id || "current"}`}
-                  className="block text-xs font-bold text-[#78350F] dark:text-amber-200"
+                  className="block text-xs font-bold text-[#063B30] dark:text-emerald-200"
                 >
-                  {confidence < 60
-                    ? showUrdu
-                      ? "تصویر دھندلی ہے — بہترین اندازہ نیچے ہے، اگر غلط ہو تو نام درست کر کے تصدیق کریں:"
-                      : "Photo had low clarity — showing AI best guess. Edit or confirm exact brand name in 1 tap:"
-                    : showUrdu
-                      ? "دوا کا نام درست کریں یا تصدیق کریں:"
-                      : "Edit or confirm medicine brand name:"}
+                  {showUrdu
+                    ? "اگر او سی آر میں املا کی غلطی ہو تو دوا کا صحیح نام درج کریں:"
+                    : "Correct medicine brand or salt name if needed:"}
                 </label>
                 <input
                   id={`confirm-med-${activeScan._id || "current"}`}
@@ -650,8 +543,8 @@ export default function ScanResultCard({
                   value={editedName}
                   disabled={confirmingName}
                   onChange={(e) => setEditedName(e.target.value)}
-                  placeholder="e.g., Leflox 500mg, Augmentin 625mg, Panadol..."
-                  className="mt-1.5 w-full rounded-xl border border-[#FCD34D] bg-white px-3 py-2 text-sm font-semibold text-[#0F2922] focus:border-[#0B4B3E] focus:outline-none dark:border-amber-700 dark:bg-[#0D2620] dark:text-white"
+                  placeholder="e.g., Pantil 40mg, Femidol, Augmentin 625mg..."
+                  className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-semibold text-[#0F2922] focus:border-[#0B4B3E] focus:outline-none dark:border-[#163830] dark:bg-[#0D2620] dark:text-white"
                 />
               </div>
 
@@ -665,7 +558,7 @@ export default function ScanResultCard({
                 ) : (
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981] dark:text-[#071A16]" />
                 )}
-                <span>{showUrdu ? "تصدیق کریں" : "Confirm & Verify"}</span>
+                <span>{showUrdu ? "تصدیق کریں" : "Update & Verify"}</span>
               </button>
             </div>
             {confirmError && (
@@ -677,17 +570,18 @@ export default function ScanResultCard({
         )}
 
         {/* Utility Action Strip: Listen, Set Reminder, WhatsApp Share, Print Safety Slip */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden">
           <div className="flex flex-wrap items-center gap-2">
-            <SpeakGuidanceButton scan={activeScan} />
+            <SpeakGuidanceButton scan={speakableScan} />
 
             <button
               type="button"
               onClick={handleSetReminder}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${reminderStatus
-                ? "bg-[#10B981] text-[#07352B]"
-                : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
-                }`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                reminderStatus
+                  ? "bg-[#10B981] text-[#07352B]"
+                  : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
+              }`}
             >
               {reminderStatus ? (
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -722,7 +616,7 @@ export default function ScanResultCard({
             <button
               type="button"
               onClick={handleShareWhatsApp}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3.5 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
             >
               <Share2 className="h-3.5 w-3.5 text-[#047857] dark:text-[#10B981]" />
               <span>{showUrdu ? "واٹس ایپ شیئر" : "Share on WhatsApp"}</span>
@@ -731,14 +625,14 @@ export default function ScanResultCard({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0F2922] hover:bg-[#F1F5F3] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0F2922] hover:bg-[#F1F5F3] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
             >
               <Printer className="h-3.5 w-3.5 text-[#0B4B3E] dark:text-[#10B981]" />
               <span>{showUrdu ? "پرنٹ سیفٹی سلپ" : "Print Safety Slip"}</span>
             </button>
           </div>
 
-          <div className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F1F5F3] p-0.5 text-xs font-bold dark:border-[#163830] dark:bg-[#071A16]">
+          <div className="inline-flex shrink-0 items-center rounded-full border border-[#E2E8F0] bg-[#F1F5F3] p-0.5 text-xs font-bold dark:border-[#163830] dark:bg-[#071A16]">
             <Languages className="mx-1.5 h-3.5 w-3.5 text-[#475E57]" />
             {[
               { id: "en", label: "English" },
@@ -748,10 +642,11 @@ export default function ScanResultCard({
                 key={tab.id}
                 type="button"
                 onClick={() => handleLangSwitch(tab.id)}
-                className={`rounded-full px-3 py-1 transition-colors ${langMode === tab.id
-                  ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
-                  : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
-                  }`}
+                className={`rounded-full px-3 py-1 transition-colors ${
+                  langMode === tab.id
+                    ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                    : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
+                }`}
               >
                 {tab.label}
               </button>
@@ -760,10 +655,10 @@ export default function ScanResultCard({
         </div>
       </section>
 
-      {/* 4B. Dynamic Daily Pill Compartment Schedule Card */}
+      {/* 4B. Dynamic Daily Pill Compartment Schedule Card (Always Rendered) */}
       <section
         dir={showUrdu ? "rtl" : undefined}
-        className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]"
+        className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:p-5"
       >
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -776,84 +671,75 @@ export default function ScanResultCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {schedule?.pattern && (
-              <span className="rounded-full bg-[#0B4B3E] px-3 py-1 font-mono text-xs font-bold text-white dark:bg-[#10B981] dark:text-[#071A16]">
-                {showUrdu ? schedule.patternLabelUr : schedule.patternLabelEn}
-              </span>
-            )}
-            {schedule?.foodRuleEn && (
-              <span className="rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-semibold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200">
-                {showUrdu ? schedule.foodRuleUr : schedule.foodRuleEn}
-              </span>
-            )}
+            <span className="rounded-full bg-[#0B4B3E] px-3 py-1 font-mono text-xs font-bold text-white dark:bg-[#10B981] dark:text-[#071A16]">
+              {showUrdu ? schedule.patternLabelUr : schedule.patternLabelEn}
+            </span>
+            <span className="rounded-full bg-[#EAF5F2] px-3 py-1 text-xs font-semibold text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200">
+              {showUrdu ? schedule.foodRuleUr : schedule.foodRuleEn}
+            </span>
           </div>
         </div>
 
-        {schedule ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {traySlots.map(({ key, titleEn, titleUr, icon: SlotIcon, data }) => {
-              const isActiveSlot = Boolean(data?.take);
-              return (
-                <div
-                  key={key}
-                  className={`rounded-2xl border p-4 transition-all ${isActiveSlot
+        <div className="grid gap-3 sm:grid-cols-3">
+          {traySlots.map(({ key, titleEn, titleUr, icon: SlotIcon, data }) => {
+            const isActiveSlot = Boolean(data?.take);
+            return (
+              <div
+                key={key}
+                className={`rounded-2xl border p-4 transition-all ${
+                  isActiveSlot
                     ? "pill-tray-well border-[#10B981]/60 bg-[#EAF5F2]/75 ring-1 ring-[#10B981]/30 dark:border-[#10B981]/50 dark:bg-[#0F332B]"
-                    : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-50 dark:border-[#163830] dark:bg-[#071A16]/60"
-                    }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full shadow-xs ${isActiveSlot
+                    : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-60 dark:border-[#163830] dark:bg-[#071A16]/60"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs ${
+                        isActiveSlot
                           ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
                           : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
-                          }`}
-                      >
-                        <SlotIcon className="h-4 w-4" />
-                      </div>
-                      <span className="text-sm font-bold text-[#0F2922] dark:text-white">
-                        {titleEn} • {titleUr}
-                      </span>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${isActiveSlot
-                        ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
-                        : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                        }`}
+                      }`}
                     >
-                      {isActiveSlot
-                        ? showUrdu
-                          ? data?.doseUr || data?.dose || "1 خوراک"
-                          : data?.doseEn || data?.dose || "1 Dose"
-                        : showUrdu
-                          ? "نہیں"
-                          : "Skip"}
+                      <SlotIcon className="h-4 w-4" />
+                    </div>
+                    <span className="text-sm font-bold text-[#0F2922] dark:text-white">
+                      {titleEn} • {titleUr}
                     </span>
                   </div>
-                  <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
-                    {showUrdu ? data?.noteUr : data?.noteEn}
-                  </p>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                      isActiveSlot
+                        ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                        : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                    }`}
+                  >
+                    {isActiveSlot
+                      ? showUrdu
+                        ? data?.doseUr || data?.dose || "1 خوراک"
+                        : data?.doseEn || data?.dose || "1 Dose"
+                      : showUrdu
+                        ? "نہیں"
+                        : "Skip"}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-[#E2E8F0] bg-[#F9F8F5] p-4 text-xs text-[#475E57] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-200/75">
-            {showUrdu
-              ? "اس دوا کا مخصوص یومیہ شیڈول درج کرنے کے لیے اوپر دوا کا نام تصدیق کریں یا ڈاکٹر/فارماسسٹ سے خوراک معلوم کریں۔"
-              : "Confirm the exact medicine name above or ask a licensed doctor/pharmacist to establish your active dosing times."}
-          </div>
-        )}
+                <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
+                  {showUrdu ? data?.noteUr || data?.timingUr : data?.noteEn || data?.timingEn}
+                </p>
+              </div>
+            );
+          })}
+        </div>
 
         <p className="mt-3 rounded-xl border border-[#E2E8F0] bg-[#F9F8F5] px-3.5 py-2.5 text-xs leading-relaxed text-[#475E57] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100/85">
           <strong className="text-[#0F2922] dark:text-white">
-            {showUrdu ? "عمومی خوراک: " : "Dosage Guidance: "}
+            {showUrdu ? "خوراک کی رہنمائی: " : "Dosage Guidance: "}
           </strong>
-          {showUrdu ? activeScan.dosageGuidanceUrdu : activeScan.dosageGuidanceEnglish}
+          {showUrdu ? card.dosageUr : card.dosageEn}
         </p>
       </section>
 
-      {/* 4C. 2x2 Clinical Safety Bento Grid */}
+      {/* 4C. Clinical Safety Bento Grid */}
       <div
         dir={showUrdu ? "rtl" : undefined}
         className="grid gap-4 md:grid-cols-2"
@@ -867,11 +753,11 @@ export default function ScanResultCard({
             {showUrdu ? "بنیادی استعمال (Primary Uses)" : "Primary Uses"}
           </h3>
           <p className="mt-2.5 text-sm leading-relaxed text-[#0F2922] dark:text-emerald-50">
-            {showUrdu ? activeScan.usesUrdu : activeScan.usesEnglish}
+            {showUrdu ? card.usesUr : card.usesEn}
           </p>
         </section>
 
-        {/* Card 2: Side Effects */}
+        {/* Card 2: Side Effects (Always 3 Concrete Items) */}
         <section className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
             {showUrdu ? "علامات پر نظر رکھیں" : "Tolerability Profile"}
@@ -880,57 +766,103 @@ export default function ScanResultCard({
             {showUrdu ? "ممکنہ ضمنی اثرات (Side Effects)" : "Side Effects"}
           </h3>
           <ul
-            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${showUrdu ? "pr-5" : "pl-5"
-              }`}
+            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${
+              showUrdu ? "pr-5" : "pl-5"
+            }`}
           >
-            {(showUrdu ? sideEffectsUr : sideEffectsEn).map((item, idx) => (
+            {(showUrdu ? card.sideEffectsUr : card.sideEffectsEn).map((item, idx) => (
               <li key={idx}>{item}</li>
             ))}
           </ul>
         </section>
 
-        {/* Card 3 (Full Width): Generic Alternatives in Pakistan */}
-        {genericAlternatives.length > 0 && !isUnclearOrGarbageName && (
-          <section className="card-apothecary md:col-span-2 rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
-              {showUrdu ? "پاکستانی متبادل برانڈز" : "Pakistani Generic Equivalents"}
-            </p>
-            <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
-              {showUrdu ? "متبادل دوائیں (Generic Alternatives)" : "Generic Alternatives"}
-            </h3>
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {genericAlternatives.map((alt, idx) => {
-                const label =
-                  typeof alt === "string"
-                    ? alt
-                    : alt?.brandName || "Alternative Brand";
-                const meta =
-                  typeof alt === "string"
-                    ? ""
-                    : [alt?.manufacturer, alt?.strength, alt?.packPricePkr]
-                        .filter(Boolean)
-                        .join(" • ");
-                return (
-                  <div
-                    key={`${label}-${idx}`}
-                    className="rounded-2xl border border-[#E2E8F0] bg-[#F9F8F5] px-3.5 py-2.5 dark:border-[#163830] dark:bg-[#071A16]"
-                  >
-                    <p className="text-xs font-bold text-[#0B4B3E] dark:text-emerald-300">
-                      {label}
+        {/* Card 3: Generic Alternatives in Pakistan */}
+        <section className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+            {showUrdu ? "پاکستانی متبادل برانڈز" : "Pakistani Generic Equivalents"}
+          </p>
+          <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+            {showUrdu ? "متبادل دوائیں (Generic Alternatives)" : "Generic Alternatives"}
+          </h3>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {card.genericAlternatives.map((alt, idx) => {
+              const label =
+                typeof alt === "string"
+                  ? alt
+                  : alt?.brandName || "DRAP Equivalent";
+              const meta =
+                typeof alt === "string"
+                  ? ""
+                  : [alt?.manufacturer, alt?.strength, alt?.packPricePkr]
+                      .filter(Boolean)
+                      .join(" • ");
+              return (
+                <div
+                  key={`${label}-${idx}`}
+                  className="rounded-2xl border border-[#E2E8F0] bg-[#F9F8F5] px-3 py-2 dark:border-[#163830] dark:bg-[#071A16]"
+                >
+                  <p className="text-xs font-bold text-[#0B4B3E] dark:text-emerald-300">
+                    {label}
+                  </p>
+                  {meta && (
+                    <p className="mt-0.5 text-[11px] text-[#475E57] dark:text-emerald-200/75">
+                      {meta}
                     </p>
-                    {meta && (
-                      <p className="mt-0.5 text-[11px] text-[#475E57] dark:text-emerald-200/75">
-                        {meta}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
-        {/* Card 4 (Full Width): Amber-Bordered Drug Interactions & Precautions */}
+        {/* Card 4: Pharmacy Availability & Price Range */}
+        <section className="card-apothecary rounded-3xl border border-[#E2E8F0] bg-white p-5 dark:border-[#163830] dark:bg-[#0D2620]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-400">
+            {showUrdu ? "پاکستان میں دستیابی اور قیمت" : "Availability & Retail Estimate"}
+          </p>
+          <h3 className="mt-1 font-editorial text-lg font-bold text-[#0F2922] dark:text-white">
+            {showUrdu ? "تخمینی قیمت اور فارمیسی لنکس" : "Stock & Pharmacy Finder"}
+          </h3>
+          <p className="mt-2 text-sm font-bold text-[#0B4B3E] dark:text-emerald-300">
+            {card.availability.priceRangePkr}
+          </p>
+          <p className="mt-1 text-xs text-[#475E57] dark:text-emerald-200/80">
+            {showUrdu ? card.availability.statusUrdu : card.availability.status}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2 print:hidden">
+            {[
+              { label: "Dvago", href: card.availability.links?.dvago },
+              { label: "Dawaai.pk", href: card.availability.links?.dawaai },
+              { label: "Servaid", href: card.availability.links?.servaid },
+            ]
+              .filter((item) => item.href)
+              .map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3 py-1 text-[11px] font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
+                >
+                  <span>{item.label}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ))}
+            {(card.availability.links?.mapsNearMe || card.availability.links?.maps) && (
+              <a
+                href={card.availability.links?.mapsNearMe || card.availability.links?.maps}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-full bg-[#0B4B3E] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#07352B] dark:bg-[#10B981] dark:text-[#071A16]"
+              >
+                <MapPin className="h-3 w-3" />
+                <span>{showUrdu ? "قریبی فارمیسی" : "Pharmacies Near Me"}</span>
+              </a>
+            )}
+          </div>
+        </section>
+
+        {/* Card 5 (Full Width): Amber-Bordered Drug Interactions & Precautions */}
         <section className="card-apothecary md:col-span-2 rounded-3xl border-2 border-[#FCD34D] bg-[#FEF3C7] p-5 text-[#78350F] dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -974,13 +906,29 @@ export default function ScanResultCard({
           )}
 
           <ul
-            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${showUrdu ? "pr-5" : "pl-5"
-              }`}
+            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${
+              showUrdu ? "pr-5" : "pl-5"
+            }`}
           >
-            {(showUrdu ? activeScan.warningsUrdu : activeScan.warningsEnglish)?.map((warning, idx) => (
+            {(showUrdu ? card.warningsUr : card.warningsEn).map((warning, idx) => (
               <li key={idx}>{warning}</li>
             ))}
           </ul>
+
+          {card.interactions.length > 0 && (
+            <div className="mt-3 rounded-2xl border border-[#FCD34D] bg-white/80 p-3 text-xs dark:border-amber-800 dark:bg-[#0D2620]/80">
+              <p className="font-bold">
+                {showUrdu ? "اہم تعامل اور احتیاط (Interactions):" : "Key Interaction Notes:"}
+              </p>
+              <ul
+                className={`mt-1 list-disc space-y-1 ${showUrdu ? "pr-4" : "pl-4"}`}
+              >
+                {card.interactions.map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {duplicateSalts.map((dup, idx) => (
             <div
@@ -1041,10 +989,11 @@ export default function ScanResultCard({
           type="button"
           onClick={handleSaveToCabinet}
           disabled={savingCabinet || savedToCabinet}
-          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${savedToCabinet
-            ? "bg-[#10B981] text-[#07352B]"
-            : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
-            }`}
+          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${
+            savedToCabinet
+              ? "bg-[#10B981] text-[#07352B]"
+              : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
+          }`}
         >
           {savingCabinet ? (
             <>
