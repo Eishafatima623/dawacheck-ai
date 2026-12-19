@@ -14,6 +14,7 @@ import {
   Moon,
   Pencil,
   Printer,
+  ScanLine,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -49,11 +50,10 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Reference" }) {
 
   return (
     <div
-      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${
-        isModerate
-          ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
-          : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
-      }`}
+      className={`flex flex-col items-center rounded-2xl border px-3.5 py-2.5 ${isModerate
+        ? "border-[#FCD34D] bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/50"
+        : "border-[#10B981]/25 bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#0F332B]"
+        }`}
     >
       <div className="relative flex h-14 w-14 items-center justify-center">
         <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
@@ -83,21 +83,19 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Reference" }) {
           />
         </svg>
         <span
-          className={`absolute font-mono text-xs font-bold ${
-            isModerate
-              ? "text-[#78350F] dark:text-amber-200"
-              : "text-[#0B4B3E] dark:text-emerald-300"
-          }`}
+          className={`absolute font-mono text-xs font-bold ${isModerate
+            ? "text-[#78350F] dark:text-amber-200"
+            : "text-[#0B4B3E] dark:text-emerald-300"
+            }`}
         >
           {confidence}%
         </span>
       </div>
       <span
-        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
-          isModerate
-            ? "text-[#78350F] dark:text-amber-300"
-            : "text-[#047857] dark:text-emerald-400"
-        }`}
+        className={`mt-1 font-mono text-[10px] font-bold uppercase tracking-wider ${isModerate
+          ? "text-[#78350F] dark:text-amber-300"
+          : "text-[#047857] dark:text-emerald-400"
+          }`}
       >
         {caption}
       </span>
@@ -107,6 +105,7 @@ function RadialConfidenceGauge({ confidence, caption = "DRAP Reference" }) {
 
 export default function ScanResultCard({
   scan,
+  thumbnailFallback = "",
   initialLanguage = "en",
   activeLanguage = null,
   onLanguageChange = null,
@@ -129,7 +128,10 @@ export default function ScanResultCard({
   }
 
   const [overrideScan, setOverrideScan] = useState(null);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const activeScan = overrideScan || scan;
+  const resolvedThumbnail =
+    !thumbFailed && (activeScan?.imagePreview || thumbnailFallback || "");
 
   const [editOpen, setEditOpen] = useState(false);
   const [editedName, setEditedName] = useState(() =>
@@ -229,8 +231,8 @@ export default function ScanResultCard({
         imagePreview: activeScan.imagePreview || data.scan.imagePreview || "",
         expiryDate:
           activeScan.expiryDate &&
-          activeScan.expiryDate !== "Check foil print" &&
-          activeScan.expiryDate !== "Unreadable"
+            activeScan.expiryDate !== "Check foil print" &&
+            activeScan.expiryDate !== "Unreadable"
             ? activeScan.expiryDate
             : data.scan.expiryDate,
         expiryStatus:
@@ -369,24 +371,24 @@ export default function ScanResultCard({
   const isSuspicious = card.authenticityStatus === "suspicious";
   const primaryStatusBadge = manuallyConfirmed
     ? {
-        label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
-        classes:
-          "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-        gaugeCaption: "Confirmed",
-      }
+      label: showUrdu ? "تصدیق شدہ (دستی)" : "MANUALLY CONFIRMED",
+      classes:
+        "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+      gaugeCaption: "Confirmed",
+    }
     : isSuspicious
       ? {
-          label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
-          classes:
-            "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
-          gaugeCaption: "Inspect Pack",
-        }
+        label: showUrdu ? "مشکوک پیکنگ — احتیاط" : "SUSPICIOUS PACKAGING",
+        classes:
+          "bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200",
+        gaugeCaption: "Inspect Pack",
+      }
       : {
-          label: showUrdu ? "کلینیکل حوالہ تصدیق شدہ" : card.verificationStatus.toUpperCase(),
-          classes:
-            "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
-          gaugeCaption: "DRAP Reference",
-        };
+        label: showUrdu ? "کلینیکل حوالہ تصدیق شدہ" : card.verificationStatus.toUpperCase(),
+        classes:
+          "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-300",
+        gaugeCaption: "DRAP Reference",
+      };
 
   const expiryKnown = card.expiryStatus && card.expiryStatus !== "unreadable";
   const expiryPillLabel = showUrdu
@@ -439,13 +441,18 @@ export default function ScanResultCard({
       <section className="card-apothecary overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-4 dark:border-[#163830] dark:bg-[#0D2620] sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
-            {activeScan.imagePreview && (
+            {resolvedThumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={activeScan.imagePreview}
+                src={resolvedThumbnail}
                 alt={card.medicineName}
+                onError={() => setThumbFailed(true)}
                 className="h-16 w-16 shrink-0 rounded-2xl border border-[#E2E8F0] bg-[#F1F5F3] object-cover dark:border-[#163830] dark:bg-[#071A16] sm:h-20 sm:w-20"
               />
+            ) : (
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#EAF5F2] text-[#0B4B3E] dark:border-[#163830] dark:bg-[#0F332B] dark:text-[#10B981] sm:h-20 sm:w-20">
+                <ScanLine className="h-6 w-6" />
+              </div>
             )}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -461,16 +468,14 @@ export default function ScanResultCard({
                 </span>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                    expiryKnown
-                      ? expiryBadge.classes
-                      : "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200"
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${expiryKnown
+                    ? expiryBadge.classes
+                    : "bg-[#EAF5F2] text-[#063B30] dark:bg-[#0F332B] dark:text-emerald-200"
+                    }`}
                 >
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      expiryKnown ? expiryBadge.dot : "bg-[#10B981]"
-                    }`}
+                    className={`h-1.5 w-1.5 rounded-full ${expiryKnown ? expiryBadge.dot : "bg-[#10B981]"
+                      }`}
                   />
                   <span>{expiryPillLabel}</span>
                 </span>
@@ -570,23 +575,28 @@ export default function ScanResultCard({
         )}
 
         {/* Utility Action Strip: Listen, Set Reminder, WhatsApp Share, Print Safety Slip */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden">
+        <div
+          dir="ltr"
+          className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E2E8F0] pt-4 dark:border-[#163830] print:hidden"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <SpeakGuidanceButton scan={speakableScan} />
 
             <button
               type="button"
+              dir={showUrdu ? "rtl" : "ltr"}
+              lang={showUrdu ? "ur" : "en"}
               onClick={handleSetReminder}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
                 reminderStatus
                   ? "bg-[#10B981] text-[#07352B]"
                   : "bg-[#0B4B3E] text-white hover:bg-[#07352B]"
               }`}
             >
               {reminderStatus ? (
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <AlarmClockPlus className="h-3.5 w-3.5 text-[#10B981]" />
+                <AlarmClockPlus className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
               )}
               <span>
                 {reminderStatus === "added"
@@ -606,8 +616,10 @@ export default function ScanResultCard({
             {reminderStatus && typeof onOpenReminders === "function" && (
               <button
                 type="button"
+                dir={showUrdu ? "rtl" : "ltr"}
+                lang={showUrdu ? "ur" : "en"}
                 onClick={onOpenReminders}
-                className="rounded-full border border-[#10B981]/40 bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:bg-[#0F332B] dark:text-emerald-200"
+                className="inline-flex shrink-0 whitespace-nowrap rounded-full border border-[#10B981]/40 bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:bg-[#0F332B] dark:text-emerald-200"
               >
                 {showUrdu ? "شیڈول دیکھیں" : "Open Schedule"}
               </button>
@@ -615,19 +627,23 @@ export default function ScanResultCard({
 
             <button
               type="button"
+              dir={showUrdu ? "rtl" : "ltr"}
+              lang={showUrdu ? "ur" : "en"}
               onClick={handleShareWhatsApp}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-[#EAF5F2] px-3 py-1.5 text-xs font-bold text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
             >
-              <Share2 className="h-3.5 w-3.5 text-[#047857] dark:text-[#10B981]" />
+              <Share2 className="h-3.5 w-3.5 shrink-0 text-[#047857] dark:text-[#10B981]" />
               <span>{showUrdu ? "واٹس ایپ شیئر" : "Share on WhatsApp"}</span>
             </button>
 
             <button
               type="button"
+              dir={showUrdu ? "rtl" : "ltr"}
+              lang={showUrdu ? "ur" : "en"}
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0F2922] hover:bg-[#F1F5F3] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0F2922] hover:bg-[#F1F5F3] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
             >
-              <Printer className="h-3.5 w-3.5 text-[#0B4B3E] dark:text-[#10B981]" />
+              <Printer className="h-3.5 w-3.5 shrink-0 text-[#0B4B3E] dark:text-[#10B981]" />
               <span>{showUrdu ? "پرنٹ سیفٹی سلپ" : "Print Safety Slip"}</span>
             </button>
           </div>
@@ -642,11 +658,10 @@ export default function ScanResultCard({
                 key={tab.id}
                 type="button"
                 onClick={() => handleLangSwitch(tab.id)}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  langMode === tab.id
-                    ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
-                    : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
-                }`}
+                className={`rounded-full px-3 py-1 transition-colors ${langMode === tab.id
+                  ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
+                  : "text-[#475E57] hover:text-[#0F2922] dark:text-emerald-200"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -686,29 +701,41 @@ export default function ScanResultCard({
             return (
               <div
                 key={key}
-                className={`rounded-2xl border p-4 transition-all ${
+                dir={showUrdu ? "rtl" : "ltr"}
+                className={`min-w-0 rounded-2xl border p-4 transition-all ${
                   isActiveSlot
                     ? "pill-tray-well border-[#10B981]/60 bg-[#EAF5F2]/75 ring-1 ring-[#10B981]/30 dark:border-[#10B981]/50 dark:bg-[#0F332B]"
-                    : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-60 dark:border-[#163830] dark:bg-[#071A16]/60"
+                    : "border-dashed border-[#E2E8F0] bg-[#F1F5F3]/50 opacity-65 dark:border-[#163830] dark:bg-[#071A16]/60"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <div
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs ${
-                        isActiveSlot
-                          ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
-                          : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
-                      }`}
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs ${isActiveSlot
+                        ? "bg-[#0B4B3E] text-[#10B981] dark:bg-[#10B981] dark:text-[#071A16]"
+                        : "bg-white text-[#475E57] dark:bg-[#0D2620] dark:text-emerald-200/50"
+                        }`}
                     >
                       <SlotIcon className="h-4 w-4" />
                     </div>
-                    <span className="text-sm font-bold text-[#0F2922] dark:text-white">
-                      {titleEn} • {titleUr}
-                    </span>
+                    <div className="min-w-0 leading-tight">
+                      <span
+                        dir="auto"
+                        className="block truncate text-sm font-bold text-[#0F2922] dark:text-white"
+                      >
+                        {showUrdu ? titleUr : titleEn}
+                      </span>
+                      <span
+                        dir={showUrdu ? "ltr" : "rtl"}
+                        className="block text-[10px] font-semibold text-[#475E57] dark:text-emerald-200/70"
+                      >
+                        {showUrdu ? titleEn : titleUr}
+                      </span>
+                    </div>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                    dir="auto"
+                    className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
                       isActiveSlot
                         ? "bg-[#0B4B3E] text-white dark:bg-[#10B981] dark:text-[#071A16]"
                         : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
@@ -723,7 +750,10 @@ export default function ScanResultCard({
                         : "Skip"}
                   </span>
                 </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80">
+                <p
+                  dir="auto"
+                  className="mt-2.5 text-xs leading-relaxed text-[#475E57] dark:text-emerald-100/80"
+                >
                   {showUrdu ? data?.noteUr || data?.timingUr : data?.noteEn || data?.timingEn}
                 </p>
               </div>
@@ -766,9 +796,8 @@ export default function ScanResultCard({
             {showUrdu ? "ممکنہ ضمنی اثرات (Side Effects)" : "Side Effects"}
           </h3>
           <ul
-            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${
-              showUrdu ? "pr-5" : "pl-5"
-            }`}
+            className={`mt-2.5 list-disc space-y-1.5 text-sm leading-relaxed text-[#475E57] dark:text-emerald-100/85 ${showUrdu ? "pr-5" : "pl-5"
+              }`}
           >
             {(showUrdu ? card.sideEffectsUr : card.sideEffectsEn).map((item, idx) => (
               <li key={idx}>{item}</li>
@@ -794,8 +823,8 @@ export default function ScanResultCard({
                 typeof alt === "string"
                   ? ""
                   : [alt?.manufacturer, alt?.strength, alt?.packPricePkr]
-                      .filter(Boolean)
-                      .join(" • ");
+                    .filter(Boolean)
+                    .join(" • ");
               return (
                 <div
                   key={`${label}-${idx}`}
@@ -906,9 +935,8 @@ export default function ScanResultCard({
           )}
 
           <ul
-            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${
-              showUrdu ? "pr-5" : "pl-5"
-            }`}
+            className={`mt-3 list-disc space-y-1.5 text-sm leading-relaxed ${showUrdu ? "pr-5" : "pl-5"
+              }`}
           >
             {(showUrdu ? card.warningsUr : card.warningsEn).map((warning, idx) => (
               <li key={idx}>{warning}</li>
@@ -989,11 +1017,10 @@ export default function ScanResultCard({
           type="button"
           onClick={handleSaveToCabinet}
           disabled={savingCabinet || savedToCabinet}
-          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${
-            savedToCabinet
-              ? "bg-[#10B981] text-[#07352B]"
-              : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
-          }`}
+          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors ${savedToCabinet
+            ? "bg-[#10B981] text-[#07352B]"
+            : "bg-[#0B4B3E] text-white hover:bg-[#07352B] disabled:opacity-60"
+            }`}
         >
           {savingCabinet ? (
             <>

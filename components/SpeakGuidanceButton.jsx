@@ -127,24 +127,26 @@ export default function SpeakGuidanceButton({ scan }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div dir="ltr" className="flex flex-wrap items-center gap-2">
       <button
         type="button"
+        dir="ltr"
+        lang="en"
         onClick={() => handleSpeak("en")}
-        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
           activeLang === "en"
-            ? "bg-slate-900 text-white"
-            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+            ? "bg-[#0B4B3E] text-white"
+            : "border border-[#E2E8F0] bg-white text-[#0F2922] hover:bg-[#EAF5F2] dark:border-[#163830] dark:bg-[#071A16] dark:text-emerald-100"
         }`}
       >
         {activeLang === "en" ? (
           <>
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="h-3.5 w-3.5 shrink-0 fill-current" />
             <span>Stop English</span>
           </>
         ) : (
           <>
-            <Volume2 className="h-3.5 w-3.5 text-teal-600" />
+            <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#047857] dark:text-[#10B981]" />
             <span>Listen (English)</span>
           </>
         )}
@@ -155,20 +157,20 @@ export default function SpeakGuidanceButton({ scan }) {
         dir="rtl"
         lang="ur"
         onClick={() => handleSpeak("ur")}
-        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
           activeLang === "ur"
-            ? "bg-teal-700 text-white"
-            : "border border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100"
+            ? "bg-[#0B4B3E] text-white"
+            : "border border-[#E2E8F0] bg-[#EAF5F2] text-[#063B30] hover:bg-emerald-100 dark:border-[#163830] dark:bg-[#0F332B] dark:text-emerald-200"
         }`}
       >
         {activeLang === "ur" ? (
           <>
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="h-3.5 w-3.5 shrink-0 fill-current" />
             <span>روکیں</span>
           </>
         ) : (
           <>
-            <Volume2 className="h-3.5 w-3.5 text-teal-700" />
+            <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#047857] dark:text-[#10B981]" />
             <span>اردو میں سنیں</span>
           </>
         )}

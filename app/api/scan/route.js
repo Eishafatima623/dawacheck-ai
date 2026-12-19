@@ -10,8 +10,11 @@ import {
 } from "@/lib/gemini";
 import {
   buildCompleteClinicalCard,
+  extractMedicineHintFromFileName,
   isGarbageMedicineText,
+  isGenericMedicineName,
   isUnclearMedicineLabel,
+  matchPakistaniMedicineFallback,
   normalizeMedicineName,
 } from "@/lib/medicineFallback";
 import { scanRequestSchema } from "@/lib/validators";
@@ -86,6 +89,7 @@ export async function POST(request) {
     secondaryMimeType,
     thumbnailBase64,
     medicineName,
+    fileName,
     prescriptionText,
   } = parsed.data;
 
@@ -128,12 +132,16 @@ export async function POST(request) {
       cachedScan &&
       Number(cachedScan.confidenceScore || 0) >= 60 &&
       !isGarbageMedicineText(cachedScan.medicineName) &&
-      !isUnclearMedicineLabel(cachedScan.medicineName)
+      !isUnclearMedicineLabel(cachedScan.medicineName) &&
+      !isGenericMedicineName(cachedScan.medicineName)
     ) {
       if (cachedScan.scanType === "prescription" && cachedScan.prescriptionData) {
         return NextResponse.json(
           {
-            scan: cachedScan,
+            scan: {
+              ...cachedScan,
+              imagePreview: cachedScan.imagePreview || thumbnailBase64 || "",
+            },
             prescription: cachedScan.prescriptionData,
             mode: "prescription",
             cached: true,
@@ -150,7 +158,7 @@ export async function POST(request) {
             ...enrichedCached,
             _id: cachedScan._id,
             createdAt: cachedScan.createdAt,
-            imagePreview: cachedScan.imagePreview || "",
+            imagePreview: cachedScan.imagePreview || thumbnailBase64 || "",
           },
           mode: "strip",
           cached: true,
@@ -243,11 +251,23 @@ export async function POST(request) {
           secondaryImageBase64: cleanSecondaryBase64 || null,
           secondaryMimeType: secondaryMimeType || null,
           medicineNameHint: cleanMedicineName,
+          fileNameHint: fileName || "",
         });
 
+    let resolvedAnalysis = rawAnalysis;
+    if (isGenericMedicineName(rawAnalysis?.medicineName)) {
+      const fileCandidate = extractMedicineHintFromFileName(fileName || "");
+      const candidateMatch =
+        (cleanMedicineName ? matchPakistaniMedicineFallback(cleanMedicineName) : null) ||
+        (fileCandidate ? matchPakistaniMedicineFallback(fileCandidate) : null);
+      if (candidateMatch) {
+        resolvedAnalysis = { ...rawAnalysis, ...candidateMatch };
+      }
+    }
+
     const card = buildCompleteClinicalCard(
-      rawAnalysis.medicineName || cleanMedicineName || "Medicine Strip",
-      rawAnalysis
+      resolvedAnalysis.medicineName || cleanMedicineName || "Medicine Strip",
+      resolvedAnalysis
     );
 
     const createdScan = await Scan.create({

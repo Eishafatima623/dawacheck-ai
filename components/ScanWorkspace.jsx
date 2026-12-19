@@ -127,8 +127,20 @@ function compressMedicineImage(file) {
           aiDataUrl = resizeToJpegDataUrl(img, 960, 0.62, { enhance: true });
           base64 = aiDataUrl.split(",")[1] || "";
         }
+        if (!base64 || base64.length < 50) {
+          aiDataUrl = resizeToJpegDataUrl(img, 1280, 0.78, { enhance: false });
+          base64 = aiDataUrl.split(",")[1] || "";
+        }
+        if (!base64 || base64.length < 50) {
+          throw new Error("Compressed image bytes were empty. Please try another photo.");
+        }
 
-        const thumbnailDataUrl = resizeToJpegDataUrl(img, 240, 0.7);
+        let thumbnailDataUrl = "";
+        try {
+          thumbnailDataUrl = resizeToJpegDataUrl(img, 240, 0.72, { enhance: false });
+        } catch {
+          thumbnailDataUrl = aiDataUrl;
+        }
         URL.revokeObjectURL(objectUrl);
         resolve({
           imageBase64: base64.trim(),
@@ -219,6 +231,10 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
 
   async function handleAnalyze() {
     if (!previewData || analyzing) return;
+    if (!previewData.imageBase64 || previewData.imageBase64.length < 50) {
+      setError("Uploaded photo could not be encoded cleanly. Please select another JPEG or PNG photo.");
+      return;
+    }
 
     setError("");
     setAnalyzing(true);
@@ -231,10 +247,10 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         body: JSON.stringify({
           scanMode: "strip",
           imageBase64: previewData.imageBase64,
-          mimeType: previewData.mimeType,
+          mimeType: previewData.mimeType || "image/jpeg",
           secondaryImageBase64: secondaryData ? secondaryData.imageBase64 : null,
           secondaryMimeType: secondaryData ? secondaryData.mimeType : null,
-          thumbnailBase64: previewData.thumbnailBase64,
+          thumbnailBase64: previewData.thumbnailBase64 || "",
           medicineName: medicineQuery.trim(),
           fileName: previewData.fileName || "",
         }),
@@ -252,7 +268,13 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
         return;
       }
 
-      setScanResponse(data);
+      const localThumb = previewData.thumbnailBase64 || previewData.previewUrl || "";
+      const hydratedScan =
+        data?.scan && !data.scan.imagePreview && localThumb
+          ? { ...data.scan, imagePreview: localThumb }
+          : data?.scan;
+
+      setScanResponse({ ...data, scan: hydratedScan });
     } catch {
       setError("Connection interrupted. Please type the medicine name below for offline guidance.");
     } finally {
@@ -797,6 +819,9 @@ export default function ScanWorkspace({ preferredLanguage = "en" }) {
                 <ScanResultCard
                   key={scanResponse.scan?._id || scanResponse.scan?.medicineName}
                   scan={scanResponse.scan}
+                  thumbnailFallback={
+                    previewData?.thumbnailBase64 || previewData?.previewUrl || ""
+                  }
                   initialLanguage={activeLang}
                   activeLanguage={activeLang}
                   onLanguageChange={handleLanguageSelect}
